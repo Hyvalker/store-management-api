@@ -11,6 +11,7 @@ export interface CreateOrderRequest {
     items: CreateOrderItemRequest[]
     discountPercentage?: number | null
     paymentMethod?: PaymentMethod | null
+    paid?: boolean | null
 }
 
 export interface OrderItemResponse {

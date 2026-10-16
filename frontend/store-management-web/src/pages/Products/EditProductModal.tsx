@@ -17,6 +17,7 @@ import {searchMasterSpecies, type MasterSpecies} from '../../data/speciesMasterC
 import {getAnimalImage, getSubCategoryLabel} from '../../utils/animalImages'
 import {useToast} from '../../contexts/ToastContext'
 import {useAuth} from '../../contexts/AuthContext'
+import {compressImage} from '../../utils/imageCompressor'
 
 interface EditProductModalProps {
     product: Product | null
@@ -126,8 +127,8 @@ export default function EditProductModal({
         toast.info(`Espécie vinculada: ${sp.name}`, 'Catálogo Mestre')
     }
 
-    // Curated photo upload by store operator or admin
-    function handlePhotoUpload(e: ChangeEvent<HTMLInputElement>) {
+    // Curated photo upload by store operator or admin with automatic compression
+    async function handlePhotoUpload(e: ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0]
         if (!file) return
 
@@ -136,16 +137,23 @@ export default function EditProductModal({
             return
         }
 
-        setSelectedImageFile(file)
-        setPhotoRemoved(false)
+        try {
+            // Compressão e redimensionamento automático para catálogo (~250KB)
+            const optimizedFile = await compressImage(file)
+            setSelectedImageFile(optimizedFile)
+            setPhotoRemoved(false)
 
-        const reader = new FileReader()
-        reader.onload = (event) => {
-            const dataUrl = event.target?.result as string
-            setCustomImagePreview(dataUrl)
-            toast.success('Foto carregada! Clique em "Salvar Alterações" para gravar.', 'Curadoria de Imagem')
+            const reader = new FileReader()
+            reader.onload = (event) => {
+                const dataUrl = event.target?.result as string
+                setCustomImagePreview(dataUrl)
+                toast.success('Foto carregada e otimizada! Clique em "Salvar Alterações" para gravar.', 'Curadoria de Imagem')
+            }
+            reader.readAsDataURL(optimizedFile)
+        } catch {
+            setSelectedImageFile(file)
+            setPhotoRemoved(false)
         }
-        reader.readAsDataURL(file)
     }
 
     function handleRemovePhoto() {

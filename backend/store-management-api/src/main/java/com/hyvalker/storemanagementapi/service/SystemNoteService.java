@@ -2,7 +2,7 @@ package com.hyvalker.storemanagementapi.service;
 
 import com.hyvalker.storemanagementapi.dto.CreateSystemNoteDTO;
 import com.hyvalker.storemanagementapi.dto.SystemNoteResponseDTO;
-import com.hyvalker.storemanagementapi.exception.InvalidProductException;
+import com.hyvalker.storemanagementapi.exception.SystemNoteNotFoundException;
 import com.hyvalker.storemanagementapi.model.NoteStatus;
 import com.hyvalker.storemanagementapi.model.NoteType;
 import com.hyvalker.storemanagementapi.model.SystemNote;
@@ -39,9 +39,9 @@ public class SystemNoteService {
     }
 
     public SystemNoteResponseDTO createNote(CreateSystemNoteDTO dto, String authenticatedUser) {
-        String author = dto.getAuthorName() != null && !dto.getAuthorName().isBlank()
-                ? dto.getAuthorName()
-                : (authenticatedUser != null ? authenticatedUser : "Operador");
+        String author = (authenticatedUser != null && !authenticatedUser.isBlank())
+                ? authenticatedUser
+                : (dto.getAuthorName() != null && !dto.getAuthorName().isBlank() ? dto.getAuthorName() : "Operador");
 
         SystemNote note = SystemNote.builder()
                 .type(dto.getType())
@@ -60,7 +60,7 @@ public class SystemNoteService {
 
     public SystemNoteResponseDTO resolveNote(Long id, String resolvedBy) {
         SystemNote note = systemNoteRepository.findById(id)
-                .orElseThrow(() -> new InvalidProductException("Anotação não encontrada com ID: " + id));
+                .orElseThrow(() -> new SystemNoteNotFoundException("Anotação não encontrada com ID: " + id));
 
         note.setStatus(NoteStatus.RESOLVED);
         note.setResolvedAt(LocalDateTime.now());
@@ -71,7 +71,7 @@ public class SystemNoteService {
 
     public SystemNoteResponseDTO reopenNote(Long id) {
         SystemNote note = systemNoteRepository.findById(id)
-                .orElseThrow(() -> new InvalidProductException("Anotação não encontrada com ID: " + id));
+                .orElseThrow(() -> new SystemNoteNotFoundException("Anotação não encontrada com ID: " + id));
 
         note.setStatus(NoteStatus.PENDING);
         note.setResolvedAt(null);
@@ -82,7 +82,7 @@ public class SystemNoteService {
 
     public void deleteNote(Long id) {
         if (!systemNoteRepository.existsById(id)) {
-            throw new InvalidProductException("Anotação não encontrada com ID: " + id);
+            throw new SystemNoteNotFoundException("Anotação não encontrada com ID: " + id);
         }
         systemNoteRepository.deleteById(id);
     }

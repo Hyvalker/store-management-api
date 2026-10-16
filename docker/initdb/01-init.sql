@@ -573,3 +573,16 @@ CREATE TABLE IF NOT EXISTS public.system_notes (
     CONSTRAINT system_notes_pkey PRIMARY KEY (id)
 );
 
+-- 12. Performance Indexes (Foreign Keys & Frequent Query Filters)
+CREATE INDEX IF NOT EXISTS idx_orders_user_id ON public.orders(user_id);
+CREATE INDEX IF NOT EXISTS idx_orders_status_created_at ON public.orders(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON public.order_items(order_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_product_id ON public.order_items(product_id);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_product_id ON public.stock_movements(product_id);
+CREATE INDEX IF NOT EXISTS idx_aquariums_user_id ON public.aquariums(user_id);
+CREATE INDEX IF NOT EXISTS idx_aquarium_notes_aquarium_id ON public.aquarium_notes(aquarium_id);
+CREATE INDEX IF NOT EXISTS idx_water_parameter_tests_aquarium_id ON public.water_parameter_tests(aquarium_id);
+CREATE INDEX IF NOT EXISTS idx_system_notes_status ON public.system_notes(status);
+CREATE INDEX IF NOT EXISTS idx_products_barcode ON public.products(barcode);
+
+

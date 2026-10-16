@@ -27,6 +27,9 @@ public class CreateOrderRequest {
     @DecimalMax(value = "100.0", message = "O desconto não pode ser superior a 100%.")
     private BigDecimal discountPercentage;
 
+    @Schema(description = "Indica se o pedido já deve ser finalizado e quitado atomicamente na criação.", example = "true")
+    private Boolean paid;
+
     @Schema(description = "Lista de itens incluídos no pedido.")
     @NotEmpty(message = "O pedido deve conter pelo menos um item.")
     @Valid

@@ -74,6 +74,7 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         // Imagens de produtos públicas para tags <img> e PDF/encarte do catálogo
                         .requestMatchers(HttpMethod.GET, "/products/*/image").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/products/*/image").permitAll()
 
                         // Curadoria visual de produtos: operadores e administradores autenticados podem enviar ou remover
                         .requestMatchers(HttpMethod.POST, "/products/*/image").authenticated()

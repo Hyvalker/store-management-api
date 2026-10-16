@@ -87,10 +87,7 @@ function Notes() {
     const loadNotes = useCallback(async () => {
         setLoading(true)
         try {
-            const list = await getSystemNotes(
-                statusFilter === 'ALL' ? undefined : statusFilter,
-                typeFilter === 'ALL' ? undefined : typeFilter
-            )
+            const list = await getSystemNotes()
             setNotes(list)
         } catch (err) {
             console.error('Falha ao carregar anotações:', err)
@@ -98,7 +95,7 @@ function Notes() {
         } finally {
             setLoading(false)
         }
-    }, [statusFilter, typeFilter, toast])
+    }, [toast])
 
     useEffect(() => {
         loadNotes()
@@ -173,8 +170,10 @@ function Notes() {
         }
     }
 
-    // Filtragem por busca textual
+    // Filtragem por status, tipo e busca textual
     const filteredNotes = notes.filter((n) => {
+        if (statusFilter !== 'ALL' && n.status !== statusFilter) return false
+        if (typeFilter !== 'ALL' && n.type !== typeFilter) return false
         if (!searchTerm.trim()) return true
         const term = searchTerm.toLowerCase()
         return (
@@ -195,6 +194,7 @@ function Notes() {
         (n) => n.type === 'BUG_REPORT' && n.status === 'PENDING'
     ).length
     const totalPendingCount = notes.filter((n) => n.status === 'PENDING').length
+    const totalResolvedCount = notes.filter((n) => n.status === 'RESOLVED').length
 
     return (
         <div className="space-y-6">
@@ -286,7 +286,7 @@ function Notes() {
                                     : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
-                            Pendentes ({notes.filter((n) => n.status === 'PENDING').length})
+                            Pendentes ({totalPendingCount})
                         </button>
                         <button
                             type="button"
@@ -297,7 +297,7 @@ function Notes() {
                                     : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
-                            Resolvidos ({notes.filter((n) => n.status === 'RESOLVED').length})
+                            Resolvidos ({totalResolvedCount})
                         </button>
                         <button
                             type="button"

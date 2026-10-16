@@ -26,7 +26,6 @@ import {getProducts} from '../../services/productService'
 import {getUsers} from '../../services/userService'
 import {
     createOrder,
-    payOrder,
     cancelOrder,
     getOrders
 } from '../../services/orderService'
@@ -266,12 +265,12 @@ function Orders() {
                 discountPercentage:
                     asPaid && activeDiscountPercent > 0 ? activeDiscountPercent : 0,
                 paymentMethod: methodUpper,
+                paid: asPaid,
             }
 
-            // 1. Create order
+            // Criação atômica do pedido (se asPaid for true, o backend já quita e baixa o estoque em transação única)
             const created = await createOrder(payload)
 
-            // 2. If user chose "Paid" directly, trigger payOrder
             const paymentDetail =
                 asPaid && selectedPaymentMethod && activeDiscountPercent > 0
                     ? ` (${paymentLabels[selectedPaymentMethod]} c/ ${activeDiscountPercent}% OFF)`
@@ -280,11 +279,6 @@ function Orders() {
                     : ''
 
             if (asPaid) {
-                await payOrder(
-                    created.id,
-                    methodUpper || undefined,
-                    activeDiscountPercent > 0 ? activeDiscountPercent : 0
-                )
                 const msg = `Venda #${created.id} finalizada e PAGA com sucesso! Total: R$ ${finalToPay.toFixed(2)}${paymentDetail}`
                 setOrderSuccess(msg)
                 toast.success(msg, 'Venda Concluída')

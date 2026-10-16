@@ -21,6 +21,7 @@ import {searchMasterSpecies, type MasterSpecies} from '../../data/speciesMasterC
 import {getSubCategoryLabel, getAnimalImage} from '../../utils/animalImages'
 import {useAuth} from '../../contexts/AuthContext'
 import {useToast} from '../../contexts/ToastContext'
+import {compressImage} from '../../utils/imageCompressor'
 
 interface ProductFormProps {
     onSuccess?: () => void
@@ -253,7 +254,7 @@ function ProductForm({onSuccess}: ProductFormProps) {
         setSalePrice(sale.toFixed(2))
     }
 
-    function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0]
         if (!file) return
 
@@ -262,15 +263,21 @@ function ProductForm({onSuccess}: ProductFormProps) {
             return
         }
 
-        setSelectedImageFile(file)
+        try {
+            // Compressão e redimensionamento automático para catálogo (~250KB)
+            const optimizedFile = await compressImage(file)
+            setSelectedImageFile(optimizedFile)
 
-        const reader = new FileReader()
-        reader.onload = (event) => {
-            const dataUrl = event.target?.result as string
-            setCustomImagePreview(dataUrl)
-            toast.success('Foto carregada para o novo item!', 'Curadoria de Imagem')
+            const reader = new FileReader()
+            reader.onload = (event) => {
+                const dataUrl = event.target?.result as string
+                setCustomImagePreview(dataUrl)
+                toast.success('Foto carregada e otimizada para o novo item!', 'Curadoria de Imagem')
+            }
+            reader.readAsDataURL(optimizedFile)
+        } catch {
+            setSelectedImageFile(file)
         }
-        reader.readAsDataURL(file)
     }
 
     function handleRemovePhoto() {

@@ -37,7 +37,11 @@ public class OrderService {
         Order order = new Order();
         order.setCreatedAt(LocalDateTime.now());
         order.setTotalPrice(BigDecimal.ZERO);
-        order.setStatus(OrderStatus.PENDING);
+        boolean isPaid = Boolean.TRUE.equals(request.getPaid());
+
+        if (isPaid && request.getPaymentMethod() == null) {
+            throw new InvalidOrderException("A forma de pagamento é obrigatória para finalizar a venda.");
+        }
 
         if (request.getCustomerId() != null) {
             User customer = userRepository.findById(request.getCustomerId())
@@ -56,9 +60,12 @@ public class OrderService {
 
         for (CreateOrderItemRequest itemRequest : request.getItems()) {
 
-            Product product = productRepository.findById(itemRequest.getProductId())
-                    .orElseThrow(() -> new ProductNotFoundException(
-                            "Produto com id " + itemRequest.getProductId() + " não encontrado."));
+            Product product = isPaid
+                    ? productRepository.findByIdWithLock(itemRequest.getProductId())
+                            .orElseThrow(() -> new ProductNotFoundException("Produto com id " + itemRequest.getProductId() + " não encontrado."))
+                    : productRepository.findById(itemRequest.getProductId())
+                            .orElseThrow(() -> new ProductNotFoundException("Produto com id " + itemRequest.getProductId() + " não encontrado."));
+
             if (Boolean.FALSE.equals(product.getActive())) {
                 throw new InvalidOrderException("Produto inativo: " + product.getName());
             }
@@ -99,23 +106,42 @@ public class OrderService {
 
             grossTotal = grossTotal.add(subtotal);
 
+            if (isPaid) {
+                product.setQuantity(product.getQuantity() - itemRequest.getQuantity());
+                stockMovementService.createMovement(
+                        product,
+                        itemRequest.getQuantity(),
+                        StockMovementType.SALE
+                );
+            }
         }
 
         order.setSubtotalPrice(grossTotal);
 
-        BigDecimal discountPct = request.getDiscountPercentage() != null ? request.getDiscountPercentage() : BigDecimal.ZERO;
-        if (discountPct.compareTo(BigDecimal.ZERO) < 0 || discountPct.compareTo(BigDecimal.valueOf(100)) > 0) {
-            throw new InvalidOrderException("O percentual de desconto deve estar entre 0 e 100.");
+        if (isPaid) {
+            BigDecimal discountPct = request.getDiscountPercentage() != null ? request.getDiscountPercentage() : BigDecimal.ZERO;
+            if (discountPct.compareTo(BigDecimal.ZERO) < 0 || discountPct.compareTo(BigDecimal.valueOf(100)) > 0) {
+                throw new InvalidOrderException("O percentual de desconto deve estar entre 0 e 100.");
+            }
+
+            BigDecimal discountAmt = grossTotal.multiply(discountPct)
+                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+            BigDecimal netTotal = grossTotal.subtract(discountAmt);
+
+            order.setStatus(OrderStatus.PAID);
+            order.setDiscountPercentage(discountPct);
+            order.setDiscountAmount(discountAmt);
+            order.setTotalPrice(netTotal);
+            order.setPaymentMethod(request.getPaymentMethod());
+        } else {
+            // Pedido pendente: valor cheio sem descontos aplicados.
+            // A forma de pagamento e os descontos são definidos e aplicados somente na quitação definitiva.
+            order.setStatus(OrderStatus.PENDING);
+            order.setDiscountPercentage(BigDecimal.ZERO);
+            order.setDiscountAmount(BigDecimal.ZERO);
+            order.setTotalPrice(grossTotal);
+            order.setPaymentMethod(null);
         }
-
-        BigDecimal discountAmt = grossTotal.multiply(discountPct)
-                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        BigDecimal netTotal = grossTotal.subtract(discountAmt);
-
-        order.setDiscountPercentage(discountPct);
-        order.setDiscountAmount(discountAmt);
-        order.setTotalPrice(netTotal);
-        order.setPaymentMethod(request.getPaymentMethod());
 
         Order savedOrder = orderRepository.save(order);
         return new OrderResponseDTO(savedOrder);
