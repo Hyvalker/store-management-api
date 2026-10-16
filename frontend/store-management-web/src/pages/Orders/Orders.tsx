@@ -18,7 +18,8 @@ import {
     Banknote,
     CreditCard,
     X,
-    ChevronRight
+    ChevronRight,
+    AlertTriangle
 } from 'lucide-react'
 import {getPaymentDiscounts, fetchPaymentDiscounts, type PaymentDiscountSettings} from '../../services/settingsService'
 import {getProducts} from '../../services/productService'
@@ -1092,6 +1093,13 @@ function Orders() {
                                         }
                                     )
 
+                                    const hasStockIssue =
+                                        order.status === 'PENDING' &&
+                                        order.items?.some((item) => {
+                                            const prod = products.find((p) => p.id === item.productId)
+                                            return prod && (Number(prod.quantity || 0) < item.quantity || !prod.active)
+                                        })
+
                                     return (
                                         <div
                                             key={order.id}
@@ -1109,32 +1117,43 @@ function Orders() {
                                                     </span>
                                                 </div>
 
-                                                <span
-                                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
-                                                        order.status === 'PAID'
-                                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                                            : order.status === 'PENDING'
-                                                            ? 'bg-amber-50 text-amber-800 border border-amber-300'
-                                                            : 'bg-slate-100 text-slate-600 border border-slate-200'
-                                                    }`}
-                                                >
-                                                    {order.status === 'PAID' && (
-                                                        <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
+                                                <div className="flex items-center gap-1.5">
+                                                    {hasStockIssue && (
+                                                        <span
+                                                            className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-0.5"
+                                                            title="Um ou mais itens deste pedido possuem estoque insuficiente no momento"
+                                                        >
+                                                            <AlertTriangle className="h-2.5 w-2.5 text-rose-600" />
+                                                            <span>Estoque Baixo</span>
+                                                        </span>
                                                     )}
-                                                    {order.status === 'PENDING' && (
-                                                        <Clock className="h-2.5 w-2.5 text-amber-600" />
-                                                    )}
-                                                    {order.status === 'CANCELED' && (
-                                                        <XCircle className="h-2.5 w-2.5 text-slate-500" />
-                                                    )}
-                                                    <span>
-                                                        {order.status === 'PAID'
-                                                            ? 'PAGO'
-                                                            : order.status === 'PENDING'
-                                                            ? 'PENDENTE'
-                                                            : 'CANCELADO'}
+                                                    <span
+                                                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
+                                                            order.status === 'PAID'
+                                                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                                : order.status === 'PENDING'
+                                                                ? 'bg-amber-50 text-amber-800 border border-amber-300'
+                                                                : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                                        }`}
+                                                    >
+                                                        {order.status === 'PAID' && (
+                                                            <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
+                                                        )}
+                                                        {order.status === 'PENDING' && (
+                                                            <Clock className="h-2.5 w-2.5 text-amber-600" />
+                                                        )}
+                                                        {order.status === 'CANCELED' && (
+                                                            <XCircle className="h-2.5 w-2.5 text-slate-500" />
+                                                        )}
+                                                        <span>
+                                                            {order.status === 'PAID'
+                                                                ? 'PAGO'
+                                                                : order.status === 'PENDING'
+                                                                ? 'PENDENTE'
+                                                                : 'CANCELADO'}
+                                                        </span>
                                                     </span>
-                                                </span>
+                                                </div>
                                             </div>
 
                                             {/* Line 2: Items preview tags */}

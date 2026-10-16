@@ -155,7 +155,7 @@ public class TaxonomyClassifierService {
      */
     public String resolveImageSlug(String name, SubCategory subCategory) {
         if (name == null || name.isBlank()) {
-            return defaultImageFor(subCategory);
+            return null;
         }
 
         String norm = normalize(name);
@@ -224,20 +224,7 @@ public class TaxonomyClassifierService {
             return "platy.jpg";
         }
 
-        return defaultImageFor(subCategory);
-    }
-
-    private String defaultImageFor(SubCategory subCategory) {
-        if (subCategory == null) {
-            return "peixe-palhaco-ocellaris.jpg";
-        }
-        return switch (subCategory) {
-            case CORAL -> "coral-hammer.jpg";
-            case INVERTEBRATE -> "camarao-bailarino.jpg";
-            case FRESHWATER_FISH -> "tetra-neon.jpg";
-            case MARINE_FISH, OTHER_LIVING -> "peixe-palhaco-ocellaris.jpg";
-            default -> null;
-        };
+        return null;
     }
 
     private boolean matchesAny(String text, List<String> keywords) {

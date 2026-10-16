@@ -33,17 +33,20 @@ ALTER TABLE IF EXISTS ONLY public.order_items DROP CONSTRAINT IF EXISTS order_it
 ALTER TABLE IF EXISTS ONLY public.operators DROP CONSTRAINT IF EXISTS operators_pkey;
 ALTER TABLE IF EXISTS ONLY public.aquariums DROP CONSTRAINT IF EXISTS aquariums_pkey;
 ALTER TABLE IF EXISTS ONLY public.aquarium_notes DROP CONSTRAINT IF EXISTS aquarium_notes_pkey;
+ALTER TABLE IF EXISTS ONLY public.product_images DROP CONSTRAINT IF EXISTS fk_product_images_product;
+ALTER TABLE IF EXISTS ONLY public.product_images DROP CONSTRAINT IF EXISTS product_images_product_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.product_images DROP CONSTRAINT IF EXISTS product_images_pkey;
+DROP TABLE IF EXISTS public.product_images;
 DROP TABLE IF EXISTS public.water_parameter_tests;
 DROP TABLE IF EXISTS public.users;
 DROP TABLE IF EXISTS public.stock_movements;
-DROP TABLE IF EXISTS public.products;
-DROP TABLE IF EXISTS public.orders;
 DROP TABLE IF EXISTS public.order_items;
+DROP TABLE IF EXISTS public.orders;
+DROP TABLE IF EXISTS public.products;
 DROP TABLE IF EXISTS public.operators;
-DROP TABLE IF EXISTS public.aquariums;
 DROP TABLE IF EXISTS public.aquarium_notes;
+DROP TABLE IF EXISTS public.aquariums;
 DROP TABLE IF EXISTS public.store_settings;
-DROP TABLE IF EXISTS public.product_images;
 
 SET default_tablespace = '';
 SET default_table_access_method = heap;
@@ -500,10 +503,8 @@ INSERT INTO public.stock_movements VALUES (4, '2026-10-05 16:00:00.000000', 1, '
 INSERT INTO public.stock_movements VALUES (5, '2026-10-05 16:00:00.000000', 1, 'RETURN', 10, 650.00, 70.00, 1105.00, 'Devolução/Estorno por cancelamento do Pedido #20');
 
 -- 9. Store Settings
-INSERT INTO public.store_settings (setting_key, setting_value, updated_at, updated_by) VALUES ('card_fee_percent', '3.5', '2026-10-15 12:00:00.000000', 'admin') ON CONFLICT (setting_key) DO NOTHING;
-INSERT INTO public.store_settings (setting_key, setting_value, updated_at, updated_by) VALUES ('pix_discount_percent', '5.0', '2026-10-15 12:00:00.000000', 'admin') ON CONFLICT (setting_key) DO NOTHING;
-INSERT INTO public.store_settings (setting_key, setting_value, updated_at, updated_by) VALUES ('low_stock_threshold', '5', '2026-10-15 12:00:00.000000', 'admin') ON CONFLICT (setting_key) DO NOTHING;
-INSERT INTO public.store_settings (setting_key, setting_value, updated_at, updated_by) VALUES ('critical_stock_threshold', '2', '2026-10-15 12:00:00.000000', 'admin') ON CONFLICT (setting_key) DO NOTHING;
+INSERT INTO public.store_settings (setting_key, setting_value, updated_at, updated_by) VALUES ('PAYMENT_DISCOUNTS', '{"pix":10,"money":5,"debit":0,"credit":0}', '2026-10-15 12:00:00.000000', 'admin') ON CONFLICT (setting_key) DO NOTHING;
+INSERT INTO public.store_settings (setting_key, setting_value, updated_at, updated_by) VALUES ('STOCK_ALERTS', '{"criticalStockThreshold":2,"lowStockThreshold":5}', '2026-10-15 12:00:00.000000', 'admin') ON CONFLICT (setting_key) DO NOTHING;
 
 -- Sequences
 SELECT pg_catalog.setval('public.aquarium_notes_id_seq', 6, true);
@@ -540,8 +541,9 @@ ALTER TABLE ONLY public.aquariums ADD CONSTRAINT fkuvp1qq8kuuw967s2ib5utfsu FORE
 CREATE TABLE IF NOT EXISTS public.product_images (
     product_id bigint NOT NULL,
     content_type character varying(50) NOT NULL,
-    data bytea NOT NULL,
-    file_name character varying(150),
+    file_name character varying(255),
+    file_size bigint,
+    image_data bytea NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT product_images_pkey PRIMARY KEY (product_id),
     CONSTRAINT fk_product_images_product FOREIGN KEY (product_id) REFERENCES public.products(id) ON DELETE CASCADE

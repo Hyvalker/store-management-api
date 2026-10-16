@@ -617,6 +617,10 @@ export function getSubCategoryLabel(subCategory?: SubCategory | string): string 
             return 'Peixes Marinhos'
         case 'CORAL':
             return 'Corais & Anêmonas'
+        case 'MARINE_INVERTEBRATE':
+            return 'Invertebrados Marinhos'
+        case 'FRESHWATER_INVERTEBRATE':
+            return 'Invertebrados de Água Doce'
         case 'INVERTEBRATE':
             return 'Invertebrados & Equipe de Limpeza'
         case 'FRESHWATER_FISH':

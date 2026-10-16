@@ -22,7 +22,7 @@ VALUES
     ('Peixe-leão (Pterois volitans)', 'peixe-leão (pterois volitans)', 'LIVING', 'MARINE_FISH', 'peixe-leao.jpg', 6, 120.00, 204.00, 70.00, '789000000002', true, 0, CURRENT_TIMESTAMP),
     ('Blue Tang (Paracanthurus hepatus)', 'blue tang (paracanthurus hepatus)', 'LIVING', 'MARINE_FISH', 'tang-hepatus.jpg', 8, 280.00, 476.00, 70.00, '789000000003', true, 0, CURRENT_TIMESTAMP),
     ('Yellow Tang (Zebrasoma flavescens)', 'yellow tang (zebrasoma flavescens)', 'LIVING', 'MARINE_FISH', 'tang-amarelo.jpg', 4, 650.00, 1105.00, 70.00, '789000000004', true, 0, CURRENT_TIMESTAMP),
-    ('Coral Hammer Verde Metálico (Euphyllia ancora)', 'coral hammer verde metálico (euphyllia ancora)', 'LIVING', 'CORAL', 'hammer-coral-branching.jpg', 7, 90.00, 160.00, 77.78, '789000000011', true, 0, CURRENT_TIMESTAMP),
+    ('Hammer Verde Metálico (Euphyllia ancora)', 'hammer verde metálico (euphyllia ancora)', 'LIVING', 'CORAL', 'hammer-coral-branching.jpg', 7, 90.00, 160.00, 77.78, '789000000011', true, 0, CURRENT_TIMESTAMP),
     ('Zoanthus Rasta (Zoanthus sp.)', 'zoanthus rasta (zoanthus sp.)', 'LIVING', 'CORAL', 'zoanthus-rasta.webp', 10, 45.00, 95.00, 111.11, '789000000029', true, 0, CURRENT_TIMESTAMP),
     ('Zoanthus Red Bam Bam (Zoanthus sp.)', 'zoanthus red bam bam (zoanthus sp.)', 'LIVING', 'CORAL', 'zoanthus-red-bam-bam.webp', 8, 50.00, 99.00, 98.00, '789000000030', true, 0, CURRENT_TIMESTAMP),
     ('Anêmona Carpet Green (Stichodactyla haddoni)', 'anêmona carpet green (stichodactyla haddoni)', 'LIVING', 'CORAL', 'anemona-carpet-green.jpg', 3, 250.00, 450.00, 80.00, '789000000044', true, 0, CURRENT_TIMESTAMP),

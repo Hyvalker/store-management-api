@@ -27,7 +27,8 @@ import {
     DollarSign,
     Eye,
     RefreshCw,
-    X
+    X,
+    AlertTriangle
 } from 'lucide-react'
 import {getUser} from '../../services/userService'
 import {getCurrentUser} from '../../services/authService'
@@ -46,9 +47,11 @@ import {
     deleteAquariumNote
 } from '../../services/aquariumService'
 import {getOrdersByCustomer, cancelOrder} from '../../services/orderService'
+import {getProducts} from '../../services/productService'
 import {getPaymentDiscounts, fetchPaymentDiscounts, type PaymentDiscountSettings} from '../../services/settingsService'
 import PayPendingOrderModal from '../../components/orders/PayPendingOrderModal'
 import type {User} from '../../types/user'
+import type {Product} from '../../types/product'
 import type {
     Aquarium,
     CreateAquariumRequest,
@@ -132,6 +135,7 @@ function CustomerDetail() {
 
     // Customer Orders States
     const [customerOrders, setCustomerOrders] = useState<OrderResponse[]>([])
+    const [products, setProducts] = useState<Product[]>([])
     const [loadingOrders, setLoadingOrders] = useState(false)
     const [orderStatusFilter, setOrderStatusFilter] = useState<'ALL' | 'PENDING' | 'PAID' | 'CANCELED'>('ALL')
     const [selectedOrderDetails, setSelectedOrderDetails] = useState<OrderResponse | null>(null)
@@ -161,6 +165,7 @@ function CustomerDetail() {
         setLoadingOrders(true)
         fetchPaymentDiscounts().then(setPaymentDiscounts).catch(() => {})
         fetchWaterParameterRules().catch(() => {})
+        getProducts().then(setProducts).catch(() => {})
         try {
             const list = await getOrdersByCustomer(customerId)
             setCustomerOrders(list.sort((a, b) => b.id - a.id))
@@ -1544,6 +1549,12 @@ function CustomerDetail() {
                                 const isPending = order.status === 'PENDING'
                                 const isPaid = order.status === 'PAID'
                                 const isCanceled = order.status === 'CANCELED'
+                                const hasStockIssue =
+                                    isPending &&
+                                    order.items?.some((item) => {
+                                        const prod = products.find((p) => p.id === item.productId)
+                                        return prod && (Number(prod.quantity || 0) < item.quantity || !prod.active)
+                                    })
                                 const orderDate = new Date(order.createdAt).toLocaleDateString('pt-BR', {
                                     day: '2-digit',
                                     month: '2-digit',
@@ -1575,6 +1586,15 @@ function CustomerDetail() {
                                             </div>
 
                                             <div className="flex items-center gap-2">
+                                                {isPending && hasStockIssue && (
+                                                    <span
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200"
+                                                        title="Um ou mais itens deste pedido possuem estoque insuficiente no momento"
+                                                    >
+                                                        <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
+                                                        Estoque Baixo
+                                                    </span>
+                                                )}
                                                 {isPaid && (
                                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -2276,15 +2296,26 @@ function CustomerDetail() {
 
                         {/* Status Alert Banner */}
                         {selectedOrderDetails.status === 'PENDING' && (
-                            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
-                                <div className="flex items-center gap-2 text-amber-800 text-xs font-bold">
-                                    <Clock className="h-4 w-4 text-amber-600 shrink-0" />
-                                    <span>Pagamento Pendente</span>
+                            <div className="space-y-2">
+                                {selectedOrderDetails.items?.some((item) => {
+                                    const prod = products.find((p) => p.id === item.productId)
+                                    return prod && (Number(prod.quantity || 0) < item.quantity || !prod.active)
+                                }) && (
+                                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-xs text-rose-800 font-semibold">
+                                        <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                                        <span>Atenção: Um ou mais itens deste pedido possuem estoque insuficiente ou foram desativados.</span>
+                                    </div>
+                                )}
+                                <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
+                                    <div className="flex items-center gap-2 text-amber-800 text-xs font-bold">
+                                        <Clock className="h-4 w-4 text-amber-600 shrink-0" />
+                                        <span>Pagamento Pendente</span>
+                                    </div>
+                                    <p className="text-xs text-amber-700 leading-relaxed">
+                                        O cliente reservou ou realizou este pedido pelo valor integral e ele ainda não foi baixado como pago.
+                                        Caso o cliente esteja efetuando o pagamento agora, clique abaixo para escolher a forma de pagamento e liquidar a venda.
+                                    </p>
                                 </div>
-                                <p className="text-xs text-amber-700 leading-relaxed">
-                                    O cliente reservou ou realizou este pedido pelo valor integral e ele ainda não foi baixado como pago.
-                                    Caso o cliente esteja efetuando o pagamento agora, clique abaixo para escolher a forma de pagamento e liquidar a venda.
-                                </p>
                             </div>
                         )}
 

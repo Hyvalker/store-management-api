@@ -184,7 +184,7 @@ public class ProductController {
         return productImageService.getImage(id)
                 .map(img -> ResponseEntity.ok()
                         .contentType(MediaType.parseMediaType(img.getContentType()))
-                        .cacheControl(CacheControl.maxAge(7, TimeUnit.DAYS).cachePublic())
+                        .cacheControl(CacheControl.noCache().mustRevalidate())
                         .body(img.getImageData()))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }

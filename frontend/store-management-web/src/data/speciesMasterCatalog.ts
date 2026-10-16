@@ -5176,7 +5176,6 @@ export const SPECIES_MASTER_CATALOG: MasterSpecies[] = [
     "synonyms": [
       "Button Polyps Metallic",
       "Button Polyps Metallic (Protopalythoa sp.)",
-      "Button Polyps Metallic (Protopalythoa)",
       "button polyps",
       "protopalythoa",
       "palythoa verde"
@@ -5560,7 +5559,6 @@ export const SPECIES_MASTER_CATALOG: MasterSpecies[] = [
     "synonyms": [
       "Pipe Organ Clássico",
       "Pipe Organ Clássico (Tubipora musica)",
-      "Pipe Organ Clássico (Tubipora)",
       "tubipora",
       "pipe organ green",
       "coral orgao"
