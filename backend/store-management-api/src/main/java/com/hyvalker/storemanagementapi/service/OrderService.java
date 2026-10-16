@@ -176,6 +176,10 @@ public class OrderService {
             );
         }
 
+        if (order.getPaymentMethod() == null && paymentMethod == null) {
+            throw new InvalidOrderException("A forma de pagamento é obrigatória para finalizar a quitação do pedido.");
+        }
+
         if (paymentMethod != null) {
             order.setPaymentMethod(paymentMethod);
         }
@@ -264,7 +268,7 @@ public class OrderService {
         } else if (from != null && to != null) {
             orders = orderRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(from, to);
         } else {
-            orders = orderRepository.findAll();
+            orders = orderRepository.findAllByOrderByCreatedAtDesc();
         }
 
         return orders.stream()
@@ -295,6 +299,7 @@ public class OrderService {
                         .orElse(item.getProduct());
 
                 product.setQuantity(product.getQuantity() + item.getQuantity());
+                productRepository.save(product);
 
                 stockMovementService.createMovement(
                         product,

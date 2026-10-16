@@ -12,11 +12,17 @@ import {
     Sliders,
     Lock,
     LogOut,
-    MessageSquare
+    MessageSquare,
+    X
 } from 'lucide-react'
 import {useAuth} from '../../contexts/AuthContext'
 import {useToast} from '../../contexts/ToastContext'
 import {getPendingNotesCount} from '../../services/systemNoteService'
+
+interface SidebarProps {
+    isOpen?: boolean
+    onClose?: () => void
+}
 
 const menuItems = [
     {label: 'Balcão / Início', path: '/', icon: Store},
@@ -27,17 +33,32 @@ const menuItems = [
     {label: 'Anotações & Sugestões', path: '/notes', icon: MessageSquare, hasBadge: true},
 ]
 
-function Sidebar() {
+function Sidebar({isOpen = false, onClose}: SidebarProps) {
     const {operator, isAdmin, logout} = useAuth()
     const {toast} = useToast()
     const [pendingNotesCount, setPendingNotesCount] = useState(0)
 
     useEffect(() => {
-        getPendingNotesCount().then(setPendingNotesCount).catch(() => {})
-        const interval = setInterval(() => {
-            getPendingNotesCount().then(setPendingNotesCount).catch(() => {})
-        }, 20000)
-        return () => clearInterval(interval)
+        const fetchCount = () => {
+            if (document.visibilityState === 'visible') {
+                getPendingNotesCount().then(setPendingNotesCount).catch(() => {})
+            }
+        }
+
+        fetchCount()
+        const interval = setInterval(fetchCount, 20000)
+
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                fetchCount()
+            }
+        }
+        document.addEventListener('visibilitychange', handleVisibilityChange)
+
+        return () => {
+            clearInterval(interval)
+            document.removeEventListener('visibilitychange', handleVisibilityChange)
+        }
     }, [])
 
     function handleLogout() {
@@ -48,19 +69,47 @@ function Sidebar() {
     }
 
     return (
-        <aside className="flex h-screen w-64 flex-col border-r border-slate-200 bg-white">
-            {/* Brand Header */}
-            <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-6">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-600 text-white shadow-sm">
-                    <Fish className="h-5 w-5" />
+        <>
+            {/* Backdrop escuro para telas móveis */}
+            {isOpen && (
+                <div
+                    className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 md:hidden animate-in fade-in"
+                    onClick={onClose}
+                    aria-hidden="true"
+                />
+            )}
+
+            <aside
+                className={`fixed inset-y-0 left-0 z-50 flex h-full w-64 flex-col border-r border-slate-200 bg-white shadow-xl md:shadow-none transition-transform duration-200 ease-in-out md:static md:translate-x-0 md:h-screen md:sticky md:top-0 ${
+                    isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+                }`}
+            >
+                {/* Brand Header */}
+                <div className="flex h-16 items-center justify-between border-b border-slate-200 px-6">
+                    <div className="flex items-center gap-3">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-600 text-white shadow-sm">
+                            <Fish className="h-5 w-5" />
+                        </div>
+                        <div>
+                            <h1 className="text-base font-bold tracking-tight text-slate-900 leading-tight">
+                                Bamba Aqua
+                            </h1>
+                            <p className="text-xs text-sky-700 font-medium">Gestão & Balcão</p>
+                        </div>
+                    </div>
+
+                    {onClose && (
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="md:hidden p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                            title="Fechar Menu"
+                            aria-label="Fechar Menu"
+                        >
+                            <X className="h-5 w-5" />
+                        </button>
+                    )}
                 </div>
-                <div>
-                    <h1 className="text-base font-bold tracking-tight text-slate-900 leading-tight">
-                        Bamba Aqua
-                    </h1>
-                    <p className="text-xs text-sky-700 font-medium">Gestão & Balcão</p>
-                </div>
-            </div>
 
             {/* Main Navigation */}
             <div className="p-3">
@@ -75,6 +124,7 @@ function Sidebar() {
                                 key={item.path}
                                 to={item.path}
                                 end={item.path === '/'}
+                                onClick={onClose}
                                 className={({isActive}) =>
                                     `flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
                                         isActive
@@ -110,6 +160,7 @@ function Sidebar() {
 
                 <NavLink
                     to="/dashboard"
+                    onClick={onClose}
                     className={({isActive}) =>
                         `flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-all ${
                             isActive
@@ -133,6 +184,7 @@ function Sidebar() {
 
                 <NavLink
                     to="/settings"
+                    onClick={onClose}
                     className={({isActive}) =>
                         `flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-all ${
                             isActive
@@ -177,6 +229,7 @@ function Sidebar() {
                 )}
             </div>
         </aside>
+        </>
     )
 }
 

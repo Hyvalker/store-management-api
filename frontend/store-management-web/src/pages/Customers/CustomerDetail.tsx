@@ -209,12 +209,16 @@ function CustomerDetail() {
 
     const pendingOrdersCount = customerOrders.filter((o) => o.status === 'PENDING').length
     const paidOrdersCount = customerOrders.filter((o) => o.status === 'PAID').length
-    const totalPaidAmount = customerOrders
-        .filter((o) => o.status === 'PAID')
-        .reduce((acc, o) => acc + Number(o.totalPrice || 0), 0)
-    const totalPendingAmount = customerOrders
-        .filter((o) => o.status === 'PENDING')
-        .reduce((acc, o) => acc + Number(o.totalPrice || 0), 0)
+    const totalPaidAmount = Math.round(
+        customerOrders
+            .filter((o) => o.status === 'PAID')
+            .reduce((acc, o) => acc + Number(o.totalPrice || 0), 0) * 100
+    ) / 100
+    const totalPendingAmount = Math.round(
+        customerOrders
+            .filter((o) => o.status === 'PENDING')
+            .reduce((acc, o) => acc + Number(o.totalPrice || 0), 0) * 100
+    ) / 100
 
     const filteredOrders = customerOrders.filter((o) => {
         if (orderStatusFilter === 'ALL') return true

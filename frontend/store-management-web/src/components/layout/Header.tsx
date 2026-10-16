@@ -1,8 +1,12 @@
-import {Waves, CircleDot, LogOut, Shield, User as UserIcon} from 'lucide-react'
+import {Waves, CircleDot, LogOut, Shield, User as UserIcon, Menu} from 'lucide-react'
 import {useAuth} from '../../contexts/AuthContext'
 import {useToast} from '../../contexts/ToastContext'
 
-function Header() {
+interface HeaderProps {
+    onToggleMobileMenu?: () => void
+}
+
+function Header({onToggleMobileMenu}: HeaderProps) {
     const {operator, isAdmin, logout} = useAuth()
     const {toast} = useToast()
 
@@ -14,15 +18,26 @@ function Header() {
     }
 
     return (
-        <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-6">
-            <div className="flex items-center gap-3">
+        <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+            <div className="flex items-center gap-2 sm:gap-3">
+                {onToggleMobileMenu && (
+                    <button
+                        type="button"
+                        onClick={onToggleMobileMenu}
+                        className="md:hidden p-2 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                        title="Abrir Menu de Navegação"
+                        aria-label="Abrir Menu"
+                    >
+                        <Menu className="h-5 w-5" />
+                    </button>
+                )}
                 <div className="flex items-center gap-2 text-slate-800">
-                    <Waves className="h-5 w-5 text-sky-600" />
+                    <Waves className="h-5 w-5 text-sky-600 shrink-0" />
                     <span className="text-sm font-semibold text-slate-800">
                         Bamba Aqua
                     </span>
-                    <span className="text-slate-300">|</span>
-                    <span className="text-xs text-slate-600 hidden sm:inline">
+                    <span className="text-slate-300 hidden sm:inline">|</span>
+                    <span className="text-xs text-slate-600 hidden md:inline">
                         Aquarismo Marinho & Água Doce
                     </span>
                 </div>

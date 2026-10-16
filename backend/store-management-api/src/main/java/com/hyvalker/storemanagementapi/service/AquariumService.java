@@ -207,6 +207,8 @@ public class AquariumService {
         AquariumNote note = new AquariumNote();
         note.setAquarium(aquarium);
         note.setNoteDate(request.getNoteDate() != null ? request.getNoteDate() : LocalDateTime.now());
+        note.setTitle(request.getTitle());
+        note.setContent(request.getContent());
         org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         String currentOperator = (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName()))
                 ? auth.getName()
