@@ -1,3 +1,4 @@
+import {useState, useEffect} from 'react'
 import {NavLink} from 'react-router-dom'
 import {
     Store,
@@ -10,10 +11,12 @@ import {
     Share2,
     Sliders,
     Lock,
-    LogOut
+    LogOut,
+    MessageSquare
 } from 'lucide-react'
 import {useAuth} from '../../contexts/AuthContext'
 import {useToast} from '../../contexts/ToastContext'
+import {getPendingNotesCount} from '../../services/systemNoteService'
 
 const menuItems = [
     {label: 'Balcão / Início', path: '/', icon: Store},
@@ -21,11 +24,21 @@ const menuItems = [
     {label: 'Vendas & Pedidos', path: '/orders', icon: ShoppingCart},
     {label: 'Clientes', path: '/customers', icon: Users},
     {label: 'Catálogo de Ofertas', path: '/catalog', icon: Share2},
+    {label: 'Anotações & Sugestões', path: '/notes', icon: MessageSquare, hasBadge: true},
 ]
 
 function Sidebar() {
     const {operator, isAdmin, logout} = useAuth()
     const {toast} = useToast()
+    const [pendingNotesCount, setPendingNotesCount] = useState(0)
+
+    useEffect(() => {
+        getPendingNotesCount().then(setPendingNotesCount).catch(() => {})
+        const interval = setInterval(() => {
+            getPendingNotesCount().then(setPendingNotesCount).catch(() => {})
+        }, 20000)
+        return () => clearInterval(interval)
+    }, [])
 
     function handleLogout() {
         if (window.confirm('Deseja realmente encerrar a sessão?')) {
@@ -63,15 +76,25 @@ function Sidebar() {
                                 to={item.path}
                                 end={item.path === '/'}
                                 className={({isActive}) =>
-                                    `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
+                                    `flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
                                         isActive
                                             ? 'bg-sky-50 text-sky-800 font-semibold shadow-xs'
                                             : 'text-slate-800 hover:bg-slate-50 hover:text-slate-900'
                                     }`
                                 }
                             >
-                                <Icon className="h-4 w-4" />
-                                <span>{item.label}</span>
+                                <div className="flex items-center gap-3">
+                                    <Icon className="h-4 w-4" />
+                                    <span>{item.label}</span>
+                                </div>
+                                {item.hasBadge && pendingNotesCount > 0 && (
+                                    <span
+                                        className="rounded-full bg-rose-500 text-white px-2 py-0.5 text-[10px] font-bold shadow-xs"
+                                        title={`${pendingNotesCount} foto(s) ou anotação(ões) pendente(s)`}
+                                    >
+                                        {pendingNotesCount}
+                                    </span>
+                                )}
                             </NavLink>
                         )
                     })}

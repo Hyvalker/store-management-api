@@ -12,6 +12,7 @@ const Customers = lazy(() => import('./pages/Customers/Customers'))
 const CustomerDetail = lazy(() => import('./pages/Customers/CustomerDetail'))
 const Orders = lazy(() => import('./pages/Orders/Orders'))
 const Catalog = lazy(() => import('./pages/Catalog/Catalog'))
+const Notes = lazy(() => import('./pages/Notes/Notes'))
 const Settings = lazy(() => import('./pages/Settings/Settings'))
 const Login = lazy(() => import('./pages/Login/Login'))
 
@@ -53,6 +54,7 @@ function App() {
                             <Route path="/orders" element={<Orders />} />
                             <Route path="/catalog" element={<Catalog />} />
                             <Route path="/encarte" element={<Navigate to="/catalog" replace />} />
+                            <Route path="/notes" element={<Notes />} />
 
                             {/* Área Restrita - Exige papel ADMIN */}
                             <Route

@@ -11,12 +11,15 @@ import {
     Check,
     Upload,
     Image as ImageIcon,
-    Trash2
+    Trash2,
+    Camera
 } from 'lucide-react'
 import {createProduct, uploadProductImage} from '../../services/productService'
+import {createSystemNote} from '../../services/systemNoteService'
 import type {CreateProductRequest, ProductType} from '../../types/product'
 import {searchMasterSpecies, type MasterSpecies} from '../../data/speciesMasterCatalog'
 import {getSubCategoryLabel, getAnimalImage} from '../../utils/animalImages'
+import {useAuth} from '../../contexts/AuthContext'
 import {useToast} from '../../contexts/ToastContext'
 
 interface ProductFormProps {
@@ -24,6 +27,7 @@ interface ProductFormProps {
 }
 
 function ProductForm({onSuccess}: ProductFormProps) {
+    const {operator} = useAuth()
     const {toast} = useToast()
     const [name, setName] = useState('')
     const [type, setType] = useState<ProductType>('PRODUCT')
@@ -35,6 +39,8 @@ function ProductForm({onSuccess}: ProductFormProps) {
     const [customImageSlug, setCustomImageSlug] = useState('')
     const [customImagePreview, setCustomImagePreview] = useState<string | null>(null)
     const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null)
+    const [requestMissingPhoto, setRequestMissingPhoto] = useState(false)
+    const [missingPhotoNote, setMissingPhotoNote] = useState('')
 
     // Catálogo Mestre e Autocomplete
     const [speciesSuggestions, setSpeciesSuggestions] = useState<MasterSpecies[]>([])
@@ -154,6 +160,20 @@ function ProductForm({onSuccess}: ProductFormProps) {
                     console.error('Falha ao enviar imagem customizada:', uploadErr)
                     toast.error('Produto criado, mas houve falha ao enviar a foto. Edite o produto para tentar novamente.', 'Aviso de Foto')
                 }
+            } else if (requestMissingPhoto) {
+                try {
+                    await createSystemNote({
+                        type: 'MISSING_PHOTO',
+                        title: `Foto pendente: ${createdProduct.name}`,
+                        content: missingPhotoNote.trim() || 'Foto solicitada durante o cadastro de novo produto.',
+                        productId: createdProduct.id,
+                        productName: createdProduct.name,
+                        authorName: operator?.name || 'Operador',
+                    })
+                    toast.info('Solicitação de foto registrada no quadro de anotações.', 'Foto Solicitada')
+                } catch (noteErr) {
+                    console.error('Falha ao registrar solicitação de foto:', noteErr)
+                }
             }
 
             setSuccess(true)
@@ -172,6 +192,8 @@ function ProductForm({onSuccess}: ProductFormProps) {
             setCustomImageSlug('')
             setCustomImagePreview(null)
             setSelectedImageFile(null)
+            setRequestMissingPhoto(false)
+            setMissingPhotoNote('')
             setLastEditedPriceField(null)
 
             if (onSuccess) {
@@ -261,6 +283,14 @@ function ProductForm({onSuccess}: ProductFormProps) {
         costPrice && salePrice && Number(salePrice) > Number(costPrice)
             ? (Number(salePrice) - Number(costPrice)).toFixed(2)
             : null
+
+    const hasAssociatedPhoto = Boolean(
+        customImagePreview ||
+        selectedImageFile ||
+        customImageSlug ||
+        (selectedSpecies?.imageSlug && getAnimalImage({name, imageSlug: selectedSpecies.imageSlug})) ||
+        (name.trim().length >= 2 && getAnimalImage({name}))
+    )
 
     return (
         <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs max-w-4xl">
@@ -575,6 +605,45 @@ function ProductForm({onSuccess}: ProductFormProps) {
                                     </button>
                                 )}
                             </div>
+
+                            {/* Botão de Solicitar Foto - Exibido EXCLUSIVAMENTE ao cadastrar produto novo sem foto associada */}
+                            {!hasAssociatedPhoto && (
+                                <div className="pt-2 border-t border-slate-100 space-y-2">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setRequestMissingPhoto(!requestMissingPhoto)}
+                                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                requestMissingPhoto
+                                                    ? 'bg-amber-100 text-amber-900 border border-amber-300 shadow-xs'
+                                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'
+                                            }`}
+                                        >
+                                            <Camera className="h-3.5 w-3.5 text-amber-600" />
+                                            <span>
+                                                {requestMissingPhoto
+                                                    ? '✓ Foto Marcada para Solicitação'
+                                                    : 'Solicitar Foto deste Produto'}
+                                            </span>
+                                        </button>
+                                        {requestMissingPhoto && (
+                                            <span className="text-[11px] text-amber-700 font-medium">
+                                                Será adicionada ao quadro de Anotações & Sugestões
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {requestMissingPhoto && (
+                                        <input
+                                            type="text"
+                                            value={missingPhotoNote}
+                                            onChange={(e) => setMissingPhotoNote(e.target.value)}
+                                            placeholder="Observação da foto (opcional, ex: Morfo verde, foto em alta resolução...)"
+                                            className="w-full px-2.5 py-1.5 text-xs bg-amber-50/50 border border-amber-200 rounded-lg text-slate-800 placeholder:text-amber-400 focus:outline-hidden focus:border-amber-400 font-medium"
+                                        />
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>

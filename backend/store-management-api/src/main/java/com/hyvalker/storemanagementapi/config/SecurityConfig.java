@@ -98,6 +98,9 @@ public class SecurityConfig {
                         // Somente ADMIN: salvar/atualizar configurações globais da loja
                         .requestMatchers(HttpMethod.PUT, "/settings/**").hasRole("ADMIN")
 
+                        // Somente ADMIN: exclusão de anotações do sistema
+                        .requestMatchers(HttpMethod.DELETE, "/system-notes/**").hasRole("ADMIN")
+
                         // Todo o resto (vendas, reposição, clientes, aquários, leitura de configurações...) exige apenas estar logado.
                         // Obs.: o ESTORNO de pedidos pagos é verificado dentro do OrderController.
                         .anyRequest().authenticated())
