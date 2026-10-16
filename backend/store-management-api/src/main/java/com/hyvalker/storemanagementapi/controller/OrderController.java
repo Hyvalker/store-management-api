@@ -159,9 +159,10 @@ public class OrderController {
     @PatchMapping("/{id}/pay")
     public ResponseEntity<OrderResponseDTO> payOrder(
             @PathVariable Long id,
-            @RequestParam(required = false) PaymentMethod paymentMethod) {
+            @RequestParam(required = false) PaymentMethod paymentMethod,
+            @RequestParam(required = false) java.math.BigDecimal discountPercentage) {
 
-        OrderResponseDTO response = orderService.payOrder(id, paymentMethod);
+        OrderResponseDTO response = orderService.payOrder(id, paymentMethod, discountPercentage);
 
         return ResponseEntity.ok(response);
     }

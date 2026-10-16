@@ -46,6 +46,9 @@ public class StockMovementService {
         movement.setProduct(product);
         movement.setQuantity(quantity);
         movement.setType(type);
+        movement.setCostPrice(product != null ? product.getCostPrice() : null);
+        movement.setSalePrice(product != null ? product.getSalePrice() : null);
+        movement.setProfitMargin(product != null ? product.getProfitMargin() : null);
         movement.setCreatedAt(LocalDateTime.now());
 
         return stockMovementRepository.save(movement);
@@ -63,6 +66,7 @@ public class StockMovementService {
         movement.setType(StockMovementType.LOSS);
         movement.setCostPrice(product != null ? product.getCostPrice() : null);
         movement.setSalePrice(product != null ? product.getSalePrice() : null);
+        movement.setProfitMargin(product != null ? product.getProfitMargin() : null);
         movement.setReason(reason);
         movement.setCreatedAt(LocalDateTime.now());
 

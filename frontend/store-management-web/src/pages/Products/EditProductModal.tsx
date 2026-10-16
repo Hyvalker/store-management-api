@@ -8,13 +8,15 @@ import {
     Trash2,
     Sparkles,
     AlertCircle,
-    Image as ImageIcon
+    Image as ImageIcon,
+    Lock
 } from 'lucide-react'
 import type {Product, ProductType, SubCategory, UpdateProductRequest} from '../../types/product'
 import {updateProduct, uploadProductImage, deleteProductImage} from '../../services/productService'
 import {searchMasterSpecies, type MasterSpecies} from '../../data/speciesMasterCatalog'
 import {getAnimalImage, getSubCategoryLabel} from '../../utils/animalImages'
 import {useToast} from '../../contexts/ToastContext'
+import {useAuth} from '../../contexts/AuthContext'
 
 interface EditProductModalProps {
     product: Product | null
@@ -44,14 +46,12 @@ export default function EditProductModal({
     onSaved
 }: EditProductModalProps) {
     const {toast} = useToast()
+    const {isAdmin} = useAuth()
 
     const [name, setName] = useState('')
     const [type, setType] = useState<ProductType>('PRODUCT')
     const [subCategory, setSubCategory] = useState<SubCategory | ''>('')
     const [barcode, setBarcode] = useState('')
-    const [costPrice, setCostPrice] = useState('')
-    const [salePrice, setSalePrice] = useState('')
-    const [profitMargin, setProfitMargin] = useState('')
     const [imageSlug, setImageSlug] = useState('')
     const [customImagePreview, setCustomImagePreview] = useState<string | null>(null)
     const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null)
@@ -72,14 +72,12 @@ export default function EditProductModal({
             setType(product.type)
             setSubCategory(product.subCategory || (product.type === 'LIVING' ? 'OTHER_LIVING' : 'OTHER_PRODUCT'))
             setBarcode(product.barcode || '')
-            setCostPrice(String(product.costPrice ?? ''))
-            setSalePrice(String(product.salePrice ?? ''))
-            setProfitMargin(product.profitMargin != null ? String(product.profitMargin) : '')
-            setImageSlug(product.imageSlug || '')
+            const rawSlug = product.imageSlug === 'none' ? '' : product.imageSlug || ''
+            setImageSlug(rawSlug)
             setSelectedImageFile(null)
-            setPhotoRemoved(false)
+            setPhotoRemoved(product.imageSlug === 'none')
             setCustomImagePreview(
-                product.imageSlug
+                product.imageSlug && product.imageSlug !== 'none'
                     ? getAnimalImage({name: product.name, imageSlug: product.imageSlug})
                     : null
             )
@@ -120,43 +118,15 @@ export default function EditProductModal({
         }
         if (sp.imageSlug) {
             setImageSlug(sp.imageSlug)
+            setPhotoRemoved(false)
+            setSelectedImageFile(null)
             setCustomImagePreview(getAnimalImage({name: sp.name, imageSlug: sp.imageSlug}))
         }
         setShowSuggestions(false)
         toast.info(`Espécie vinculada: ${sp.name}`, 'Catálogo Mestre')
     }
 
-    function handleCostPriceChange(val: string) {
-        setCostPrice(val)
-        const cost = Number(val)
-        const margin = Number(profitMargin)
-        if (cost > 0 && margin >= 0) {
-            const sale = cost * (1 + margin / 100)
-            setSalePrice(sale.toFixed(2))
-        }
-    }
-
-    function handleSalePriceChange(val: string) {
-        setSalePrice(val)
-        const sale = Number(val)
-        const cost = Number(costPrice)
-        if (cost > 0 && sale >= cost) {
-            const margin = ((sale - cost) / cost) * 100
-            setProfitMargin(margin.toFixed(2))
-        }
-    }
-
-    function handleProfitMarginChange(val: string) {
-        setProfitMargin(val)
-        const margin = Number(val)
-        const cost = Number(costPrice)
-        if (cost > 0 && margin >= 0) {
-            const sale = cost * (1 + margin / 100)
-            setSalePrice(sale.toFixed(2))
-        }
-    }
-
-    // Curated photo upload by store operator (Marcelo)
+    // Curated photo upload by store operator or admin
     function handlePhotoUpload(e: ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0]
         if (!file) return
@@ -186,7 +156,7 @@ export default function EditProductModal({
         if (fileInputRef.current) {
             fileInputRef.current.value = ''
         }
-        toast.info('Foto removida. O produto usará o card visual da categoria ao salvar.', 'Foto Removida')
+        toast.info('Foto removida. O produto ficará sem foto ao salvar.', 'Foto Removida')
     }
 
     async function handleSubmit(e: React.FormEvent) {
@@ -196,19 +166,12 @@ export default function EditProductModal({
         setLoading(true)
 
         try {
-            const cost = Number(costPrice)
-            const sale = salePrice ? Number(salePrice) : undefined
-            const margin = profitMargin ? Number(profitMargin) : undefined
-
             const updateData: UpdateProductRequest = {
                 name: name.trim(),
                 type,
                 subCategory: subCategory ? (subCategory as SubCategory) : undefined,
                 barcode: barcode.trim() || null,
-                costPrice: cost,
-                salePrice: sale,
-                profitMargin: margin,
-                imageSlug: imageSlug.trim() || undefined,
+                imageSlug: photoRemoved ? 'none' : imageSlug.trim() || undefined,
             }
 
             let updated = await updateProduct(product.id, updateData)
@@ -233,7 +196,10 @@ export default function EditProductModal({
         }
     }
 
-    const currentDisplayImage = customImagePreview || getAnimalImage({name, imageSlug, subCategory: subCategory || undefined, type})
+    const currentDisplayImage = photoRemoved
+        ? null
+        : customImagePreview ||
+          getAnimalImage({name, imageSlug, subCategory: subCategory || undefined, type})
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
@@ -245,14 +211,14 @@ export default function EditProductModal({
                             <Pencil className="h-4 w-4" />
                         </div>
                         <div>
-                            <h3 className="text-base font-bold text-slate-900">Editar Produto / Ser-Vivo</h3>
-                            <p className="text-xs text-slate-500">ID #{product.id} • Modifique taxonomia, preços ou imagem oficial</p>
+                            <h3 className="text-base font-bold text-slate-900">Editar Cadastro & Curadoria Visual</h3>
+                            <p className="text-xs text-slate-500">ID #{product.id} • Nome, categoria, código de barras e foto oficial</p>
                         </div>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition-colors"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition-colors cursor-pointer"
                     >
                         <X className="h-5 w-5" />
                     </button>
@@ -277,7 +243,7 @@ export default function EditProductModal({
                             required
                             value={name}
                             onChange={(e) => handleNameChange(e.target.value)}
-                            placeholder="Ex: Peixe-palhaço Comum (Amphiprion ocellaris)"
+                            placeholder="Ex: Peixe-Palhaço Ocellaris (Amphiprion ocellaris)"
                             className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-hidden focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-all"
                         />
                         {showSuggestions && speciesSuggestions.length > 0 && (
@@ -291,7 +257,7 @@ export default function EditProductModal({
                                         key={sp.id}
                                         type="button"
                                         onClick={() => handleSelectSpecies(sp)}
-                                        className="w-full text-left px-3 py-2 text-xs hover:bg-sky-50 transition-colors flex items-center justify-between border-b border-slate-50 last:border-0"
+                                        className="w-full text-left px-3 py-2 text-xs hover:bg-sky-50 transition-colors flex items-center justify-between border-b border-slate-50 last:border-0 cursor-pointer"
                                     >
                                         <div>
                                             <div className="font-semibold text-slate-800">{sp.name}</div>
@@ -341,50 +307,6 @@ export default function EditProductModal({
                         </div>
                     </div>
 
-                    {/* Preços e Margem */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Preço de Custo (R$) <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                                type="number"
-                                step="0.01"
-                                required
-                                value={costPrice}
-                                onChange={(e) => handleCostPriceChange(e.target.value)}
-                                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-hidden focus:border-sky-500"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Margem Desejada (%)
-                            </label>
-                            <input
-                                type="number"
-                                step="0.1"
-                                value={profitMargin}
-                                onChange={(e) => handleProfitMarginChange(e.target.value)}
-                                placeholder="Ex: 50.0"
-                                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-hidden focus:border-sky-500"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Preço de Venda (R$)
-                            </label>
-                            <input
-                                type="number"
-                                step="0.01"
-                                value={salePrice}
-                                onChange={(e) => handleSalePriceChange(e.target.value)}
-                                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-emerald-700 focus:bg-white focus:outline-hidden focus:border-sky-500"
-                            />
-                        </div>
-                    </div>
-
                     {/* Código de Barras */}
                     <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -397,6 +319,54 @@ export default function EditProductModal({
                             placeholder="Ex: 7891234567890"
                             className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:bg-white focus:outline-hidden focus:border-sky-500"
                         />
+                    </div>
+
+                    {/* Preços e Margem (Somente Leitura - Auditoria via StockMovement) */}
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                                <Lock className="h-3.5 w-3.5 text-slate-500" />
+                                <span>Valores Atuais Registrados (Protegidos por Auditoria)</span>
+                            </span>
+                            <span className="text-[10px] font-semibold text-sky-700 bg-sky-100/80 px-2 py-0.5 rounded-full">
+                                Estoque: {product.quantity} un.
+                            </span>
+                        </div>
+
+                        <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-3' : 'sm:grid-cols-1'} gap-2.5`}>
+                            {isAdmin && (
+                                <div className="p-2.5 bg-white rounded-lg border border-slate-200/80">
+                                    <span className="block text-[10px] text-slate-400 font-semibold uppercase">
+                                        Preço de Custo
+                                    </span>
+                                    <span className="font-mono font-bold text-xs text-slate-700">
+                                        R$ {Number(product.costPrice || 0).toFixed(2)}
+                                    </span>
+                                </div>
+                            )}
+                            {isAdmin && (
+                                <div className="p-2.5 bg-white rounded-lg border border-slate-200/80">
+                                    <span className="block text-[10px] text-slate-400 font-semibold uppercase">
+                                        Margem Atual
+                                    </span>
+                                    <span className="font-mono font-bold text-xs text-slate-700">
+                                        {product.profitMargin != null ? `${Number(product.profitMargin).toFixed(1)}%` : '—'}
+                                    </span>
+                                </div>
+                            )}
+                            <div className="p-2.5 bg-white rounded-lg border border-slate-200/80">
+                                <span className="block text-[10px] text-slate-400 font-semibold uppercase">
+                                    Preço de Venda
+                                </span>
+                                <span className="font-mono font-bold text-xs text-emerald-700">
+                                    R$ {Number(product.salePrice || 0).toFixed(2)}
+                                </span>
+                            </div>
+                        </div>
+
+                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                            Para manter a rastreabilidade contábil, alterações de custo, margem ou preço de venda devem ser realizadas através da aba <strong>Reposição de Estoque</strong> (movimentação auditada).
+                        </p>
                     </div>
 
                     {/* Curadoria de Foto & Autonomia da Loja */}
@@ -430,10 +400,21 @@ export default function EditProductModal({
                             {/* Actions */}
                             <div className="flex-1 space-y-2">
                                 <div className="text-xs text-slate-600">
-                                    {imageSlug ? (
-                                        <span>Slug ativo: <code className="font-mono text-[11px] text-slate-800 bg-white px-1.5 py-0.5 rounded-md border border-slate-200">{imageSlug}</code></span>
+                                    {selectedImageFile ? (
+                                        <span className="text-emerald-700 font-semibold">
+                                            Nova foto pronta para envio: {selectedImageFile.name}
+                                        </span>
+                                    ) : imageSlug ? (
+                                        <span>
+                                            Imagem ativa:{' '}
+                                            <code className="font-mono text-[11px] text-slate-800 bg-white px-1.5 py-0.5 rounded-md border border-slate-200">
+                                                {imageSlug.startsWith('/api/') ? 'Foto Oficial da Loja' : imageSlug}
+                                            </code>
+                                        </span>
                                     ) : (
-                                        <span className="text-slate-400 italic">Nenhuma foto vinculada (renderiza card ilustrado)</span>
+                                        <span className="text-slate-400 italic">
+                                            Nenhuma foto vinculada (renderiza card sem foto)
+                                        </span>
                                     )}
                                 </div>
 
@@ -441,7 +422,7 @@ export default function EditProductModal({
                                     <input
                                         ref={fileInputRef}
                                         type="file"
-                                        accept="image/png,image/jpeg,image/webp"
+                                        accept="image/png,image/jpeg,image/webp,image/gif"
                                         onChange={handlePhotoUpload}
                                         className="hidden"
                                         id="edit-photo-upload"
@@ -454,15 +435,15 @@ export default function EditProductModal({
                                         <span>Subir Foto Personalizada</span>
                                     </label>
 
-                                    {imageSlug && (
+                                    {(Boolean(imageSlug) || Boolean(customImagePreview) || Boolean(currentDisplayImage)) && (
                                         <button
                                             type="button"
                                             onClick={handleRemovePhoto}
-                                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-semibold transition-colors"
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                                             title="Remover foto atual"
                                         >
                                             <Trash2 className="h-3.5 w-3.5" />
-                                            <span>Remover</span>
+                                            <span>Remover Foto</span>
                                         </button>
                                     )}
                                 </div>

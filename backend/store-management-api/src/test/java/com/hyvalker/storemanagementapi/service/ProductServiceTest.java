@@ -520,4 +520,46 @@ class ProductServiceTest {
 
         verify(productRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("Deve atualizar apenas dados cadastrais (nome, código de barras, subcategoria) sem alterar preços ou margens")
+    void shouldUpdateOnlyCatalogMetadataWithoutChangingPrices() {
+        Product existingProduct = new Product();
+        existingProduct.setId(60L);
+        existingProduct.setName("Anêmona Bubble Tip (Entacmaea quadricolor)");
+        existingProduct.setNormalizedName("anêmona bubble tip (entacmaea quadricolor)");
+        existingProduct.setType(Type.LIVING);
+        existingProduct.setSubCategory(SubCategory.CORAL);
+        existingProduct.setQuantity(3);
+        existingProduct.setCostPrice(BigDecimal.valueOf(150.00));
+        existingProduct.setSalePrice(BigDecimal.valueOf(300.00));
+        existingProduct.setProfitMargin(BigDecimal.valueOf(100.00));
+        existingProduct.setActive(true);
+
+        UpdateProductRequest request = new UpdateProductRequest();
+        request.setName("Anêmona Bubble Tip Rainbow (Entacmaea quadricolor)");
+        request.setType(Type.LIVING);
+        request.setSubCategory(SubCategory.CORAL);
+        request.setBarcode("7890001112223");
+        // Mesmo que sejam enviados preços diferentes no payload, eles devem ser ignorados:
+        request.setCostPrice(BigDecimal.valueOf(10.00));
+        request.setSalePrice(BigDecimal.valueOf(20.00));
+
+        when(productRepository.findById(60L)).thenReturn(Optional.of(existingProduct));
+        when(productRepository.existsByNormalizedNameAndIdNotAndActiveTrue(
+                "anêmona bubble tip rainbow (entacmaea quadricolor)", 60L)).thenReturn(false);
+        when(productRepository.existsByBarcodeAndIdNotAndActiveTrue("7890001112223", 60L)).thenReturn(false);
+        when(productRepository.save(existingProduct)).thenReturn(existingProduct);
+
+        Optional<ProductResponseDTO> updatedOpt = productService.update(60L, request);
+
+        assertThat(updatedOpt).isPresent();
+        ProductResponseDTO updated = updatedOpt.get();
+        assertThat(updated.getName()).isEqualTo("Anêmona Bubble Tip Rainbow (Entacmaea quadricolor)");
+        assertThat(updated.getBarcode()).isEqualTo("7890001112223");
+        // Preços originais permanecem intactos:
+        assertThat(updated.getCostPrice()).isEqualByComparingTo("150.00");
+        assertThat(updated.getSalePrice()).isEqualByComparingTo("300.00");
+        assertThat(updated.getProfitMargin()).isEqualByComparingTo("100.00");
+    }
 }

@@ -45,7 +45,9 @@ import {
     updateAquariumNote,
     deleteAquariumNote
 } from '../../services/aquariumService'
-import {getOrdersByCustomer, payOrder, cancelOrder} from '../../services/orderService'
+import {getOrdersByCustomer, cancelOrder} from '../../services/orderService'
+import {getPaymentDiscounts, fetchPaymentDiscounts, type PaymentDiscountSettings} from '../../services/settingsService'
+import PayPendingOrderModal from '../../components/orders/PayPendingOrderModal'
 import type {User} from '../../types/user'
 import type {
     Aquarium,
@@ -63,6 +65,7 @@ import {ParameterTestSummaryAlert} from '../../components/aquarium/ParameterTest
 import {
     evaluateParameter,
     getWaterParameterRules,
+    fetchWaterParameterRules,
     type WaterParameterKey
 } from '../../services/waterParameterRulesService'
 
@@ -132,7 +135,8 @@ function CustomerDetail() {
     const [loadingOrders, setLoadingOrders] = useState(false)
     const [orderStatusFilter, setOrderStatusFilter] = useState<'ALL' | 'PENDING' | 'PAID' | 'CANCELED'>('ALL')
     const [selectedOrderDetails, setSelectedOrderDetails] = useState<OrderResponse | null>(null)
-    const [payingOrderId, setPayingOrderId] = useState<number | null>(null)
+    const [payingOrderTarget, setPayingOrderTarget] = useState<OrderResponse | null>(null)
+    const [paymentDiscounts, setPaymentDiscounts] = useState<PaymentDiscountSettings>(getPaymentDiscounts())
     const [cancelingOrderId, setCancelingOrderId] = useState<number | null>(null)
 
     // WhatsApp / Clipboard Copy states
@@ -155,6 +159,8 @@ function CustomerDetail() {
     const loadCustomerOrders = useCallback(async () => {
         if (!customerId) return
         setLoadingOrders(true)
+        fetchPaymentDiscounts().then(setPaymentDiscounts).catch(() => {})
+        fetchWaterParameterRules().catch(() => {})
         try {
             const list = await getOrdersByCustomer(customerId)
             setCustomerOrders(list.sort((a, b) => b.id - a.id))
@@ -169,22 +175,8 @@ function CustomerDetail() {
         loadCustomerOrders()
     }, [loadCustomerOrders])
 
-    async function handlePayCustomerOrder(orderId: number) {
-        setPayingOrderId(orderId)
-        try {
-            const updated = await payOrder(orderId)
-            toast.success(`Pagamento do pedido #${orderId} confirmado com sucesso!`, 'Pagamento Recebido')
-            setCustomerOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)))
-            if (selectedOrderDetails?.id === orderId) {
-                setSelectedOrderDetails(updated)
-            }
-        } catch (err: unknown) {
-            const apiError = (err as { response?: { data?: { message?: string; error?: string } } })?.response?.data
-            const errorMsg = apiError?.message || apiError?.error || 'Não foi possível registrar o pagamento deste pedido.'
-            toast.error(errorMsg, 'Erro no Pagamento')
-        } finally {
-            setPayingOrderId(null)
-        }
+    function handleOpenPayCustomerOrder(order: OrderResponse) {
+        setPayingOrderTarget(order)
     }
 
     async function handleCancelCustomerOrder(orderId: number) {
@@ -1656,16 +1648,11 @@ function CustomerDetail() {
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        disabled={payingOrderId === order.id}
-                                                        onClick={() => handlePayCustomerOrder(order.id)}
-                                                        className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+                                                        onClick={() => handleOpenPayCustomerOrder(order)}
+                                                        className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
                                                     >
                                                         <CheckCircle2 className="h-4 w-4" />
-                                                        <span>
-                                                            {payingOrderId === order.id
-                                                                ? 'Confirmando...'
-                                                                : 'Confirmar Pagamento'}
-                                                        </span>
+                                                        <span>Quitar / Pagar</span>
                                                     </button>
                                                 </div>
                                             )}
@@ -2242,6 +2229,26 @@ function CustomerDetail() {
                                     ))}
                                 </tbody>
                                 <tfoot>
+                                    {Boolean(selectedOrderDetails.discountPercentage && selectedOrderDetails.discountPercentage > 0) && (
+                                        <>
+                                            <tr className="border-t border-slate-200 bg-slate-50/50">
+                                                <td colSpan={3} className="py-2 px-3 font-medium text-slate-600 text-right">
+                                                    Subtotal dos Itens:
+                                                </td>
+                                                <td className="py-2 px-3 font-semibold text-slate-700 text-right font-mono text-xs">
+                                                    R$ {Number(selectedOrderDetails.subtotalPrice || (Number(selectedOrderDetails.totalPrice) + Number(selectedOrderDetails.discountAmount || 0))).toFixed(2)}
+                                                </td>
+                                            </tr>
+                                            <tr className="bg-emerald-50/50 text-emerald-800">
+                                                <td colSpan={3} className="py-2 px-3 font-medium text-right text-xs">
+                                                    Desconto ({selectedOrderDetails.discountPercentage}%):
+                                                </td>
+                                                <td className="py-2 px-3 font-bold text-right font-mono text-xs text-emerald-700">
+                                                    - R$ {Number(selectedOrderDetails.discountAmount || 0).toFixed(2)}
+                                                </td>
+                                            </tr>
+                                        </>
+                                    )}
                                     <tr className="border-t-2 border-slate-200 bg-slate-50/50">
                                         <td colSpan={3} className="py-3 px-3 font-bold text-slate-900 text-right">
                                             Total Geral do Pedido:
@@ -2250,6 +2257,19 @@ function CustomerDetail() {
                                             R$ {Number(selectedOrderDetails.totalPrice || 0).toFixed(2)}
                                         </td>
                                     </tr>
+                                    {selectedOrderDetails.paymentMethod && (
+                                        <tr className="border-t border-slate-100 bg-slate-50/30">
+                                            <td colSpan={3} className="py-2 px-3 text-[11px] text-slate-500 text-right">
+                                                Forma de Pagamento:
+                                            </td>
+                                            <td className="py-2 px-3 text-[11px] font-bold text-slate-700 text-right uppercase">
+                                                {selectedOrderDetails.paymentMethod === 'PIX' ? 'PIX' :
+                                                 selectedOrderDetails.paymentMethod === 'MONEY' ? 'Dinheiro' :
+                                                 selectedOrderDetails.paymentMethod === 'DEBIT' ? 'Cartão de Débito' :
+                                                 selectedOrderDetails.paymentMethod === 'CREDIT' ? 'Cartão de Crédito' : selectedOrderDetails.paymentMethod}
+                                            </td>
+                                        </tr>
+                                    )}
                                 </tfoot>
                             </table>
                         </div>
@@ -2262,8 +2282,8 @@ function CustomerDetail() {
                                     <span>Pagamento Pendente</span>
                                 </div>
                                 <p className="text-xs text-amber-700 leading-relaxed">
-                                    O cliente reservou ou realizou este pedido e ele ainda não foi baixado como pago.
-                                    Caso o cliente esteja na loja efetuando o pagamento agora, confirme abaixo para liquidar a venda.
+                                    O cliente reservou ou realizou este pedido pelo valor integral e ele ainda não foi baixado como pago.
+                                    Caso o cliente esteja efetuando o pagamento agora, clique abaixo para escolher a forma de pagamento e liquidar a venda.
                                 </p>
                             </div>
                         )}
@@ -2302,16 +2322,11 @@ function CustomerDetail() {
                                 {selectedOrderDetails.status === 'PENDING' && (
                                     <button
                                         type="button"
-                                        disabled={payingOrderId === selectedOrderDetails.id}
-                                        onClick={() => handlePayCustomerOrder(selectedOrderDetails.id)}
-                                        className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+                                        onClick={() => handleOpenPayCustomerOrder(selectedOrderDetails)}
+                                        className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
                                     >
                                         <CheckCircle2 className="h-4 w-4" />
-                                        <span>
-                                            {payingOrderId === selectedOrderDetails.id
-                                                ? 'Registrando Pagamento...'
-                                                : 'Confirmar Pagamento Agora'}
-                                        </span>
+                                        <span>Quitar / Escolher Pagamento</span>
                                     </button>
                                 )}
                             </div>
@@ -2319,6 +2334,22 @@ function CustomerDetail() {
                     </div>
                 </div>
             )}
+
+            {/* Modal: Quitar Pedido Pendente do Cliente */}
+            <PayPendingOrderModal
+                order={payingOrderTarget}
+                isOpen={!!payingOrderTarget}
+                paymentDiscounts={paymentDiscounts}
+                onClose={() => setPayingOrderTarget(null)}
+                onPaid={(updated) => {
+                    setCustomerOrders((prev) =>
+                        prev.map((o) => (o.id === updated.id ? updated : o))
+                    )
+                    if (selectedOrderDetails?.id === updated.id) {
+                        setSelectedOrderDetails(updated)
+                    }
+                }}
+            />
         </div>
     )
 }

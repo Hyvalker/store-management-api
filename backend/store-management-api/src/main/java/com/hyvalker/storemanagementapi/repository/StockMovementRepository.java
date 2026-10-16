@@ -17,7 +17,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
                         FROM StockMovement sm
                         WHERE sm.type = com.hyvalker.storemanagementapi.model.StockMovementType.LOSS
                         AND sm.createdAt >= :from
-                        AND sm.createdAt < :to
+                        AND sm.createdAt <= :to
             """)
     BigDecimal calculateLossCost(
             LocalDateTime from,
@@ -32,7 +32,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
                             FROM StockMovement sm
                             WHERE sm.type = com.hyvalker.storemanagementapi.model.StockMovementType.LOSS
                             AND sm.createdAt >= :from
-                            AND sm.createdAt < :to
+                            AND sm.createdAt <= :to
             """)
     BigDecimal calculateLossSalesValue(
             LocalDateTime from,

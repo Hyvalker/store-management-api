@@ -58,11 +58,14 @@ class StockMovementServiceTest {
     }
 
     @Test
-    @DisplayName("Deve criar movimentação simples (ex: SALE ou RETURN)")
+    @DisplayName("Deve criar movimentação simples (ex: SALE ou RETURN) com snapshot de preços e margem")
     void shouldCreateSimpleMovementSuccessfully() {
         Product product = new Product();
         product.setId(2L);
         product.setName("Bomba Submersa");
+        product.setCostPrice(BigDecimal.valueOf(80.00));
+        product.setSalePrice(BigDecimal.valueOf(160.00));
+        product.setProfitMargin(BigDecimal.valueOf(100.00));
 
         when(stockMovementRepository.save(any(StockMovement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -76,19 +79,23 @@ class StockMovementServiceTest {
         assertThat(result.getType()).isEqualTo(StockMovementType.SALE);
         assertThat(result.getProduct()).isEqualTo(product);
         assertThat(result.getQuantity()).isEqualTo(3);
+        assertThat(result.getCostPrice()).isEqualByComparingTo("80.00");
+        assertThat(result.getSalePrice()).isEqualByComparingTo("160.00");
+        assertThat(result.getProfitMargin()).isEqualByComparingTo("100.00");
         assertThat(result.getCreatedAt()).isNotNull();
 
         verify(stockMovementRepository).save(any(StockMovement.class));
     }
 
     @Test
-    @DisplayName("Deve criar movimentação de perda (LOSS) com motivo e preços")
+    @DisplayName("Deve criar movimentação de perda (LOSS) com motivo, preços e margem")
     void shouldCreateLossMovementWithReason() {
         Product product = new Product();
         product.setId(3L);
         product.setName("Guppy Red Dragon");
         product.setCostPrice(BigDecimal.valueOf(12.50));
         product.setSalePrice(BigDecimal.valueOf(25.00));
+        product.setProfitMargin(BigDecimal.valueOf(100.00));
 
         ArgumentCaptor<StockMovement> captor = ArgumentCaptor.forClass(StockMovement.class);
         when(stockMovementRepository.save(captor.capture()))
@@ -105,9 +112,11 @@ class StockMovementServiceTest {
         assertThat(result.getQuantity()).isEqualTo(2);
         assertThat(result.getCostPrice()).isEqualByComparingTo(BigDecimal.valueOf(12.50));
         assertThat(result.getSalePrice()).isEqualByComparingTo(BigDecimal.valueOf(25.00));
+        assertThat(result.getProfitMargin()).isEqualByComparingTo(BigDecimal.valueOf(100.00));
         assertThat(result.getReason()).isEqualTo("Mortalidade natural durante a quarentena");
         assertThat(captor.getValue().getCostPrice()).isEqualByComparingTo(BigDecimal.valueOf(12.50));
         assertThat(captor.getValue().getSalePrice()).isEqualByComparingTo(BigDecimal.valueOf(25.00));
+        assertThat(captor.getValue().getProfitMargin()).isEqualByComparingTo(BigDecimal.valueOf(100.00));
         assertThat(captor.getValue().getReason()).isEqualTo("Mortalidade natural durante a quarentena");
     }
 }

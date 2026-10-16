@@ -18,7 +18,7 @@ import {
     Eye
 } from 'lucide-react'
 import {getProducts} from '../../services/productService'
-import {getPaymentDiscounts} from '../../services/settingsService'
+import {getPaymentDiscounts, fetchPaymentDiscounts} from '../../services/settingsService'
 import {getAnimalImage, getSubCategoryLabel} from '../../utils/animalImages'
 import type {Product, SubCategory, ProductType} from '../../types/product'
 import {matchesSearch} from '../../utils/searchUtils'
@@ -122,6 +122,9 @@ function Catalog() {
         try {
             const discounts = getPaymentDiscounts()
             setPixDiscountPercent(discounts.pix || 10)
+            fetchPaymentDiscounts()
+                .then((d) => setPixDiscountPercent(d.pix ?? 10))
+                .catch(() => {})
 
             const prods = await getProducts()
             setProducts(prods)

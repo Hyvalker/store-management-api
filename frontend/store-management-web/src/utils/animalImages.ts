@@ -60,6 +60,9 @@ export function getAnimalImage(itemOrName: ItemImageSource | string): string | n
     // 0. Curadoria visual / upload oficial direto do produto (/api/, data URI ou URL)
     if (imageSlug && imageSlug.trim().length > 0) {
         const slug = imageSlug.trim()
+        if (slug === 'none') {
+            return null
+        }
         if (
             slug.startsWith('/api/') ||
             slug.startsWith('http://') ||

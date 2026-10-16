@@ -123,11 +123,16 @@ public class OrderService {
 
     @Transactional
     public OrderResponseDTO payOrder(Long id) {
-        return payOrder(id, null);
+        return payOrder(id, null, null);
     }
 
     @Transactional
     public OrderResponseDTO payOrder(Long id, PaymentMethod paymentMethod) {
+        return payOrder(id, paymentMethod, null);
+    }
+
+    @Transactional
+    public OrderResponseDTO payOrder(Long id, PaymentMethod paymentMethod, BigDecimal discountPercentage) {
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new OrderNotFoundException(
                         "Pedido não encontrado."
@@ -147,6 +152,33 @@ public class OrderService {
 
         if (paymentMethod != null) {
             order.setPaymentMethod(paymentMethod);
+        }
+
+        if (discountPercentage != null) {
+            if (discountPercentage.compareTo(BigDecimal.ZERO) < 0 || discountPercentage.compareTo(BigDecimal.valueOf(100)) > 0) {
+                throw new InvalidOrderException("O percentual de desconto deve estar entre 0 e 100.");
+            }
+
+            BigDecimal grossTotal = order.getSubtotalPrice();
+            if (grossTotal == null || grossTotal.compareTo(BigDecimal.ZERO) <= 0) {
+                grossTotal = order.getItems().stream()
+                        .map(item -> item.getSubtotal() != null
+                                ? item.getSubtotal()
+                                : item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                if (grossTotal.compareTo(BigDecimal.ZERO) <= 0 && order.getTotalPrice() != null) {
+                    grossTotal = order.getTotalPrice();
+                }
+                order.setSubtotalPrice(grossTotal);
+            }
+
+            BigDecimal discountAmt = grossTotal.multiply(discountPercentage)
+                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+            BigDecimal netTotal = grossTotal.subtract(discountAmt);
+
+            order.setDiscountPercentage(discountPercentage);
+            order.setDiscountAmount(discountAmt);
+            order.setTotalPrice(netTotal);
         }
 
         for (OrderItem item : order.getItems()) {

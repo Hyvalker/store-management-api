@@ -34,6 +34,7 @@ import {
 import {
     getOperators,
     createOperator,
+    updateOperator,
     resetOperatorPassword,
     deactivateOperator,
     changeOwnPassword
@@ -241,6 +242,27 @@ function Settings() {
             loadOperators()
         } catch (err: unknown) {
             let msg = 'Não foi possível desativar o operador.'
+            if (err && typeof err === 'object' && 'response' in err) {
+                const axiosErr = err as {response?: {data?: {error?: string}}}
+                if (axiosErr.response?.data?.error) {
+                    msg = axiosErr.response.data.error
+                }
+            }
+            toast.error(msg, 'Erro')
+        }
+    }
+
+    async function handleReactivateOperator(op: Operator) {
+        try {
+            await updateOperator(op.id, {
+                name: op.name,
+                role: op.role,
+                active: true,
+            })
+            toast.success(`Operador "${op.name}" foi reativado com sucesso!`, 'Operador Reativado')
+            loadOperators()
+        } catch (err: unknown) {
+            let msg = 'Não foi possível reativar o operador.'
             if (err && typeof err === 'object' && 'response' in err) {
                 const axiosErr = err as {response?: {data?: {error?: string}}}
                 if (axiosErr.response?.data?.error) {
@@ -746,6 +768,17 @@ function Settings() {
                                                                 title="Desativar operador"
                                                             >
                                                                 <UserX className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        )}
+
+                                                        {!op.active && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleReactivateOperator(op)}
+                                                                className="p-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                                                                title="Reativar operador"
+                                                            >
+                                                                <UserCheck className="h-3.5 w-3.5" />
                                                             </button>
                                                         )}
                                                     </div>

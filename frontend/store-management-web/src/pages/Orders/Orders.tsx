@@ -20,7 +20,7 @@ import {
     X,
     ChevronRight
 } from 'lucide-react'
-import {getPaymentDiscounts, type PaymentDiscountSettings} from '../../services/settingsService'
+import {getPaymentDiscounts, fetchPaymentDiscounts, type PaymentDiscountSettings} from '../../services/settingsService'
 import {getProducts} from '../../services/productService'
 import {getUsers} from '../../services/userService'
 import {
@@ -35,6 +35,7 @@ import type {OrderResponse, CreateOrderRequest} from '../../types/order'
 import {matchesSearch} from '../../utils/searchUtils'
 import {useToast} from '../../contexts/ToastContext'
 import {useAuth} from '../../contexts/AuthContext'
+import PayPendingOrderModal from '../../components/orders/PayPendingOrderModal'
 
 interface CartItem {
     product: Product
@@ -91,16 +92,17 @@ function Orders() {
     const [orderSuccess, setOrderSuccess] = useState<string | null>(null)
     const [orderError, setOrderError] = useState<string | null>(null)
     const [viewingOrder, setViewingOrder] = useState<OrderResponse | null>(null)
+    const [payingOrderTarget, setPayingOrderTarget] = useState<OrderResponse | null>(null)
 
     // Sales list filtering & quick actions
     const [orderStatusFilter, setOrderStatusFilter] = useState<'ALL' | 'PAID' | 'PENDING' | 'CANCELED'>('ALL')
     const [orderSearchTerm, setOrderSearchTerm] = useState('')
-    const [payingOrderId, setPayingOrderId] = useState<number | null>(null)
     const [cancelingOrderId, setCancelingOrderId] = useState<number | null>(null)
 
     const loadInitialData = useCallback(async () => {
         setLoadingData(true)
         setPaymentDiscounts(getPaymentDiscounts())
+        fetchPaymentDiscounts().then(setPaymentDiscounts).catch(() => {})
         try {
             const [prods, custs, ords] = await Promise.all([
                 getProducts().catch(() => []),
@@ -235,14 +237,20 @@ function Orders() {
             return
         }
 
+        if (asPaid && !selectedPaymentMethod) {
+            setOrderError('Selecione a forma de pagamento (PIX, Dinheiro, Débito ou Crédito) para concluir a venda.')
+            return
+        }
+
         setSubmitting(true)
         setOrderError(null)
         setOrderSuccess(null)
 
         try {
-            const methodUpper = selectedPaymentMethod
-                ? (selectedPaymentMethod.toUpperCase() as 'PIX' | 'MONEY' | 'DEBIT' | 'CREDIT')
-                : null
+            const methodUpper =
+                asPaid && selectedPaymentMethod
+                    ? (selectedPaymentMethod.toUpperCase() as 'PIX' | 'MONEY' | 'DEBIT' | 'CREDIT')
+                    : null
 
             const payload: CreateOrderRequest = {
                 customerId: customerType === 'registered' ? selectedCustomerId : null,
@@ -254,7 +262,8 @@ function Orders() {
                     productId: i.product.id,
                     quantity: i.quantity,
                 })),
-                discountPercentage: activeDiscountPercent > 0 ? activeDiscountPercent : 0,
+                discountPercentage:
+                    asPaid && activeDiscountPercent > 0 ? activeDiscountPercent : 0,
                 paymentMethod: methodUpper,
             }
 
@@ -263,19 +272,23 @@ function Orders() {
 
             // 2. If user chose "Paid" directly, trigger payOrder
             const paymentDetail =
-                selectedPaymentMethod && activeDiscountPercent > 0
+                asPaid && selectedPaymentMethod && activeDiscountPercent > 0
                     ? ` (${paymentLabels[selectedPaymentMethod]} c/ ${activeDiscountPercent}% OFF)`
-                    : selectedPaymentMethod
+                    : asPaid && selectedPaymentMethod
                     ? ` (${paymentLabels[selectedPaymentMethod]})`
                     : ''
 
             if (asPaid) {
-                await payOrder(created.id, methodUpper || undefined)
+                await payOrder(
+                    created.id,
+                    methodUpper || undefined,
+                    activeDiscountPercent > 0 ? activeDiscountPercent : 0
+                )
                 const msg = `Venda #${created.id} finalizada e PAGA com sucesso! Total: R$ ${finalToPay.toFixed(2)}${paymentDetail}`
                 setOrderSuccess(msg)
                 toast.success(msg, 'Venda Concluída')
             } else {
-                const msg = `Pedido #${created.id} registrado como PENDENTE. Total a pagar: R$ ${finalToPay.toFixed(2)}${paymentDetail}`
+                const msg = `Pedido #${created.id} registrado como PENDENTE pelo valor integral (R$ ${cartTotal.toFixed(2)}). A forma de pagamento e eventuais descontos serão aplicados na quitação.`
                 setOrderSuccess(msg)
                 toast.info(msg, 'Pedido Registrado')
             }
@@ -327,24 +340,9 @@ function Orders() {
     const pendingOrdersCount = useMemo(() => recentOrders.filter((o) => o.status === 'PENDING').length, [recentOrders])
     const canceledOrdersCount = useMemo(() => recentOrders.filter((o) => o.status === 'CANCELED').length, [recentOrders])
 
-    // Quick action on orders: Pay
-    async function handlePayRecent(orderId: number) {
-        setPayingOrderId(orderId)
-        try {
-            const updated = await payOrder(orderId)
-            toast.success(`Pagamento do pedido #${orderId} registrado com sucesso!`, 'Pagamento Recebido')
-            if (viewingOrder && viewingOrder.id === orderId) {
-                setViewingOrder(updated)
-            }
-            loadInitialData()
-        } catch (err: unknown) {
-            console.error(err)
-            const apiError = (err as { response?: { data?: { message?: string; error?: string } } })?.response?.data
-            const errorMsg = apiError?.message || apiError?.error || 'Não foi possível registrar o pagamento deste pedido.'
-            toast.error(errorMsg, 'Erro no Pagamento')
-        } finally {
-            setPayingOrderId(null)
-        }
+    // Quick action on orders: Open Pay Modal
+    function handleOpenPayModal(order: OrderResponse) {
+        setPayingOrderTarget(order)
     }
 
     // Quick action on orders: Cancel
@@ -1171,14 +1169,13 @@ function Orders() {
                                                     {order.status === 'PENDING' && (
                                                         <button
                                                             type="button"
-                                                            disabled={payingOrderId === order.id}
                                                             onClick={(e) => {
                                                                 e.stopPropagation()
-                                                                handlePayRecent(order.id)
+                                                                handleOpenPayModal(order)
                                                             }}
-                                                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[10px] transition-all cursor-pointer shadow-xs disabled:opacity-50"
+                                                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[10px] transition-all cursor-pointer shadow-xs"
                                                         >
-                                                            {payingOrderId === order.id ? 'Baixando...' : 'Pagar'}
+                                                            Pagar
                                                         </button>
                                                     )}
 
@@ -1330,7 +1327,7 @@ function Orders() {
                                     <span>Pagamento Pendente</span>
                                 </div>
                                 <p className="text-xs text-amber-700 leading-relaxed">
-                                    Este pedido foi registrado no balcão e ainda não foi quitado. Caso o cliente esteja na loja efetuando o pagamento agora, confirme abaixo para liquidar a venda.
+                                    Este pedido foi registrado pelo valor integral e ainda não foi quitado. Caso o cliente esteja efetuando o pagamento agora, clique abaixo para escolher a forma de pagamento e liquidar a venda.
                                 </p>
                             </div>
                         )}
@@ -1384,16 +1381,11 @@ function Orders() {
                                 {viewingOrder.status === 'PENDING' && (
                                     <button
                                         type="button"
-                                        disabled={payingOrderId === viewingOrder.id}
-                                        onClick={() => handlePayRecent(viewingOrder.id)}
-                                        className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+                                        onClick={() => handleOpenPayModal(viewingOrder)}
+                                        className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
                                     >
                                         <CheckCircle2 className="h-4 w-4" />
-                                        <span>
-                                            {payingOrderId === viewingOrder.id
-                                                ? 'Registrando Pagamento...'
-                                                : 'Confirmar Pagamento Agora'}
-                                        </span>
+                                        <span>Quitar / Escolher Pagamento</span>
                                     </button>
                                 )}
                             </div>
@@ -1401,6 +1393,20 @@ function Orders() {
                     </div>
                 </div>
             )}
+
+            {/* Modal: Quitar Pedido Pendente */}
+            <PayPendingOrderModal
+                order={payingOrderTarget}
+                isOpen={!!payingOrderTarget}
+                paymentDiscounts={paymentDiscounts}
+                onClose={() => setPayingOrderTarget(null)}
+                onPaid={(updated) => {
+                    if (viewingOrder && viewingOrder.id === updated.id) {
+                        setViewingOrder(updated)
+                    }
+                    loadInitialData()
+                }}
+            />
         </div>
     )
 }

@@ -47,12 +47,18 @@ export interface CreateStockEntryRequest {
     profitMargin?: number
 }
 
+export interface CreateStockLossRequest {
+    productId: number
+    quantity: number
+    reason: string
+}
+
 export interface UpdateProductRequest {
     name: string
     type: ProductType
     subCategory?: SubCategory
     imageSlug?: string
-    costPrice: number
+    costPrice?: number
     salePrice?: number
     profitMargin?: number
     barcode?: string | null

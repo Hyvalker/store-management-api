@@ -43,6 +43,7 @@ DROP TABLE IF EXISTS public.operators;
 DROP TABLE IF EXISTS public.aquariums;
 DROP TABLE IF EXISTS public.aquarium_notes;
 DROP TABLE IF EXISTS public.store_settings;
+DROP TABLE IF EXISTS public.product_images;
 
 SET default_tablespace = '';
 SET default_table_access_method = heap;
@@ -534,3 +535,22 @@ ALTER TABLE ONLY public.aquarium_notes ADD CONSTRAINT fkdrxlsnw4rp9br6iwvsqfrmnn
 ALTER TABLE ONLY public.stock_movements ADD CONSTRAINT fkjcaag8ogfjxpwmqypi1wfdaog FOREIGN KEY (product_id) REFERENCES public.products(id);
 ALTER TABLE ONLY public.order_items ADD CONSTRAINT fkocimc7dtr037rh4ls4l95nlfi FOREIGN KEY (product_id) REFERENCES public.products(id);
 ALTER TABLE ONLY public.aquariums ADD CONSTRAINT fkuvp1qq8kuuw967s2ib5utfsu FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+-- 10. Product Images & Schema Alignment for Optimistic Locking and Order Discounts
+CREATE TABLE IF NOT EXISTS public.product_images (
+    product_id bigint NOT NULL,
+    content_type character varying(50) NOT NULL,
+    data bytea NOT NULL,
+    file_name character varying(150),
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT product_images_pkey PRIMARY KEY (product_id),
+    CONSTRAINT fk_product_images_product FOREIGN KEY (product_id) REFERENCES public.products(id) ON DELETE CASCADE
+);
+
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 0;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS subtotal_price numeric(38,2);
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS discount_percentage numeric(38,2) DEFAULT 0;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS discount_amount numeric(38,2) DEFAULT 0;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS payment_method character varying(50);
+UPDATE public.orders SET subtotal_price = total_price, discount_percentage = 0, discount_amount = 0 WHERE subtotal_price IS NULL;
+

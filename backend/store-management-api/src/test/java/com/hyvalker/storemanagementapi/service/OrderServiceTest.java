@@ -508,4 +508,42 @@ class OrderServiceTest {
         assertThat(result.get(0).getId()).isEqualTo(401L);
         verify(orderRepository).findByCustomerIdAndCreatedAtBetweenOrderByCreatedAtDesc(customerId, from, to);
     }
+
+    @Test
+    @DisplayName("Deve aplicar forma de pagamento e recalcular desconto ao quitar pedido pendente")
+    void shouldPayPendingOrderApplyingPaymentMethodAndDiscount() {
+        Product product = createValidProduct(1L, "Yellow Tang (Zebrasoma flavescens)", 5, BigDecimal.valueOf(500), BigDecimal.valueOf(1000));
+
+        Order order = new Order();
+        order.setId(500L);
+        order.setStatus(OrderStatus.PENDING);
+        order.setSubtotalPrice(BigDecimal.valueOf(1000.00));
+        order.setDiscountPercentage(BigDecimal.ZERO);
+        order.setDiscountAmount(BigDecimal.ZERO);
+        order.setTotalPrice(BigDecimal.valueOf(1000.00));
+        order.setPaymentMethod(null);
+
+        OrderItem orderItem = new OrderItem();
+        orderItem.setOrder(order);
+        orderItem.setProduct(product);
+        orderItem.setQuantity(1);
+        orderItem.setUnitPrice(BigDecimal.valueOf(1000.00));
+        orderItem.setSubtotal(BigDecimal.valueOf(1000.00));
+        order.getItems().add(orderItem);
+
+        when(orderRepository.findById(500L)).thenReturn(Optional.of(order));
+        when(productRepository.findByIdWithLock(1L)).thenReturn(Optional.of(product));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponseDTO response = orderService.payOrder(500L, PaymentMethod.PIX, BigDecimal.valueOf(10));
+
+        assertThat(response.getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(response.getPaymentMethod()).isEqualTo(PaymentMethod.PIX);
+        assertThat(response.getSubtotalPrice()).isEqualByComparingTo("1000.00");
+        assertThat(response.getDiscountPercentage()).isEqualByComparingTo("10");
+        assertThat(response.getDiscountAmount()).isEqualByComparingTo("100.00");
+        assertThat(response.getTotalPrice()).isEqualByComparingTo("900.00");
+        assertThat(product.getQuantity()).isEqualTo(4);
+        verify(stockMovementService).createMovement(eq(product), eq(1), eq(StockMovementType.SALE));
+    }
 }

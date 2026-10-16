@@ -94,7 +94,7 @@ public class ProductImageService {
             productImageRepository.deleteById(productId);
         }
 
-        product.setImageSlug(null);
+        product.setImageSlug("none");
         Product savedProduct = productRepository.save(product);
 
         return new ProductResponseDTO(savedProduct);

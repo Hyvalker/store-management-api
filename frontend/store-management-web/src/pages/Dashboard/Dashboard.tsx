@@ -30,10 +30,10 @@ import {
     Sliders
 } from 'lucide-react'
 import {getDashboardSummary, getTopProducts} from '../../services/dashboardService'
-import {updateProduct, getProduct, getProducts} from '../../services/productService'
+import {createStockEntry, getProduct, getProducts} from '../../services/productService'
 import {getOrders} from '../../services/orderService'
 import {getCurrentUser} from '../../services/authService'
-import {getStockAlertSettings, type StockAlertSettings} from '../../services/settingsService'
+import {getStockAlertSettings, fetchStockAlertSettings, type StockAlertSettings} from '../../services/settingsService'
 import type {DashboardSummary, ProductSalesRanking, Product} from '../../types/product'
 import type {OrderResponse} from '../../types/order'
 import {matchesSearch} from '../../utils/searchUtils'
@@ -119,6 +119,7 @@ function Dashboard() {
     const fetchData = useCallback(async () => {
         setLoading(true)
         setError(null)
+        fetchStockAlertSettings().then(setStockAlertSettings).catch(() => {})
         try {
             const fromIso = `${startDate}T00:00:00`
             const toIso = `${endDate}T23:59:59`
@@ -535,13 +536,11 @@ function Dashboard() {
                 const product = await getProduct(item.productId)
                 const newSale = item.newPrice
 
-                await updateProduct(item.productId, {
-                    name: product.name,
-                    type: product.type,
+                await createStockEntry({
+                    productId: item.productId,
+                    quantity: 0,
                     costPrice: Number(product.costPrice),
                     salePrice: newSale,
-                    profitMargin: undefined,
-                    barcode: product.barcode,
                 })
             }
 

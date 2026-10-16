@@ -20,7 +20,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             FROM Order o
             WHERE o.status = com.hyvalker.storemanagementapi.model.OrderStatus.PAID
             AND o.createdAt >= :from
-            AND o.createdAt < :to
+            AND o.createdAt <= :to
             """)
     BigDecimal calculatedRevenue(
             @Param("from") LocalDateTime from,
@@ -35,7 +35,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             FROM OrderItem oi
             WHERE oi.order.status = com.hyvalker.storemanagementapi.model.OrderStatus.PAID
             AND oi.order.createdAt >= :from
-            AND oi.order.createdAt < :to
+            AND oi.order.createdAt <= :to
             """)
     BigDecimal calculateSaleCost(
             @Param("from") LocalDateTime from,
@@ -52,7 +52,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
         FROM OrderItem oi
         WHERE oi.order.status = com.hyvalker.storemanagementapi.model.OrderStatus.PAID
         AND oi.order.createdAt >= :from
-        AND oi.order.createdAt < :to
+        AND oi.order.createdAt <= :to
         GROUP BY oi.product.id, oi.product.name
         ORDER BY SUM(oi.quantity) DESC
     """)
@@ -72,7 +72,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
         FROM OrderItem oi
         WHERE oi.order.status = com.hyvalker.storemanagementapi.model.OrderStatus.PAID
         AND oi.order.createdAt >= :from
-        AND oi.order.createdAt < :to
+        AND oi.order.createdAt <= :to
         GROUP BY oi.product.id, oi.product.name
         ORDER BY SUM(oi.subtotal) DESC
     """)

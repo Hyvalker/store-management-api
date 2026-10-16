@@ -29,8 +29,16 @@ export async function createOrder(data: CreateOrderRequest): Promise<OrderRespon
     return response.data
 }
 
-export async function payOrder(id: number, paymentMethod?: string): Promise<OrderResponse> {
-    const params = paymentMethod ? { paymentMethod } : {}
+export async function payOrder(
+    id: number,
+    paymentMethod?: string,
+    discountPercentage?: number
+): Promise<OrderResponse> {
+    const params: Record<string, string | number> = {}
+    if (paymentMethod) params.paymentMethod = paymentMethod
+    if (discountPercentage !== undefined && discountPercentage !== null) {
+        params.discountPercentage = discountPercentage
+    }
     const response = await api.patch<OrderResponse>(`/orders/${id}/pay`, null, { params })
     return response.data
 }

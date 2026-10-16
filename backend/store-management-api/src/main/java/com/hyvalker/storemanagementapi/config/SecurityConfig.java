@@ -83,9 +83,11 @@ public class SecurityConfig {
                         .requestMatchers("/operators/**").hasRole("ADMIN")
                         .requestMatchers("/dashboard/**").hasRole("ADMIN")
 
-                        // Somente ADMIN: cadastro, edição de preço/custo e remoção de produtos
+                        // Edição cadastral e curadoria (nome, código de barras, subcategoria, foto) permitida para operadores autenticados
+                        .requestMatchers(HttpMethod.PUT, "/products/**").authenticated()
+
+                        // Somente ADMIN: cadastro inicial, desativação e reativação de produtos
                         .requestMatchers(HttpMethod.POST, "/products").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/products/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/products/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/products/*/reactivate").hasRole("ADMIN")
 

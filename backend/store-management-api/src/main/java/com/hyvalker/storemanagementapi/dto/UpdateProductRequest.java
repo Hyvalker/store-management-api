@@ -27,16 +27,15 @@ public class UpdateProductRequest {
     @Schema(description = "Slug de imagem do produto. Opcional.", example = "peixe-palhaco-ocellaris.jpg")
     private String imageSlug;
 
-    @Schema(description = "Preço de custo unitário do produto.", example = "50.00")
-    @NotNull(message = "O preço de custo não pode ser nulo.")
+    @Schema(description = "Preço de custo unitário do produto (ignorado na edição cadastral; alterado apenas via entrada de estoque).", example = "50.00")
     @PositiveOrZero(message = "O preço de custo não pode ser negativo.")
     private BigDecimal costPrice;
 
-    @Schema(description = "Preço final de venda. Pode ser informado diretamente ou calculado a partir da margem de lucro.", example = "85.00")
+    @Schema(description = "Preço final de venda (ignorado na edição cadastral; alterado apenas via entrada de estoque).", example = "85.00")
     @PositiveOrZero(message = "O preço final não pode ser negativo.")
     private BigDecimal salePrice;
 
-    @Schema(description = "Margem de lucro sobre o custo. Pode ser informada diretamente ou calculada a partir do preço final.", example = "70.00")
+    @Schema(description = "Margem de lucro sobre o custo (ignorado na edição cadastral; alterado apenas via entrada de estoque).", example = "70.00")
     @PositiveOrZero(message = "A margem de lucro não pode ser negativa.")
     private BigDecimal profitMargin;
 

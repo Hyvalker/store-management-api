@@ -11,7 +11,8 @@ import {
     ChevronRight,
     ChevronsLeft,
     ChevronsRight,
-    Pencil
+    Pencil,
+    AlertTriangle
 } from 'lucide-react'
 import {getProducts} from '../../services/productService'
 import type {Product} from '../../types/product'
@@ -20,6 +21,7 @@ import {useAuth} from '../../contexts/AuthContext'
 import ReplenishmentForm from './ReplenishmentForm'
 import ProductForm from './ProductForm'
 import EditProductModal from './EditProductModal'
+import StockLossModal from './StockLossModal'
 
 function Products() {
     const {isAdmin} = useAuth()
@@ -33,6 +35,8 @@ function Products() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [editingProduct, setEditingProduct] = useState<Product | null>(null)
+    const [isLossModalOpen, setIsLossModalOpen] = useState(false)
+    const [lossInitialProduct, setLossInitialProduct] = useState<Product | null>(null)
 
     // Paginação Profissional
     const [currentPage, setCurrentPage] = useState(1)
@@ -100,41 +104,55 @@ function Products() {
                     </p>
                 </div>
 
-                {/* Tab Switcher */}
-                <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                {/* Tab Switcher & Loss Button */}
+                <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
-                        onClick={() => switchTab('replenish')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                            activeTab === 'replenish'
-                                ? 'bg-white text-sky-700 shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                        }`}
+                        onClick={() => {
+                            setLossInitialProduct(null)
+                            setIsLossModalOpen(true)
+                        }}
+                        className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer shadow-2xs"
                     >
-                        <PackagePlus className="h-4 w-4" />
-                        <span>Reposição de Estoque</span>
-                        <span className="text-[10px] bg-sky-100 text-sky-800 px-1.5 py-0.2 rounded-full font-semibold">
-                            Frequente
-                        </span>
+                        <AlertTriangle className="h-4 w-4 text-rose-600" />
+                        <span>Registrar Baixa / Perda</span>
                     </button>
 
-                    {isAdmin && (
+                    <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
                         <button
                             type="button"
-                            onClick={() => switchTab('new')}
+                            onClick={() => switchTab('replenish')}
                             className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                activeTab === 'new'
-                                    ? 'bg-white text-slate-900 shadow-xs'
+                                activeTab === 'replenish'
+                                    ? 'bg-white text-sky-700 shadow-xs'
                                     : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
-                            <PlusCircle className="h-4 w-4" />
-                            <span>Novo Item no Catálogo</span>
-                            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded-full font-semibold">
-                                Admin
+                            <PackagePlus className="h-4 w-4" />
+                            <span>Reposição de Estoque</span>
+                            <span className="text-[10px] bg-sky-100 text-sky-800 px-1.5 py-0.2 rounded-full font-semibold">
+                                Frequente
                             </span>
                         </button>
-                    )}
+
+                        {isAdmin && (
+                            <button
+                                type="button"
+                                onClick={() => switchTab('new')}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                    activeTab === 'new'
+                                        ? 'bg-white text-slate-900 shadow-xs'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                <PlusCircle className="h-4 w-4" />
+                                <span>Novo Item no Catálogo</span>
+                                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded-full font-semibold">
+                                    Admin
+                                </span>
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -296,15 +314,31 @@ function Products() {
                                                 R$ {Number(p.salePrice || 0).toFixed(2)}
                                             </td>
                                             <td className="py-3 px-4 text-center">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setEditingProduct(p)}
-                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-slate-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-sky-200"
-                                                    title="Editar este produto / ser-vivo"
-                                                >
-                                                    <Pencil className="h-3.5 w-3.5 text-sky-600" />
-                                                    <span className="font-semibold text-[11px]">Editar</span>
-                                                </button>
+                                                <div className="inline-flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setEditingProduct(p)}
+                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-slate-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-sky-200"
+                                                        title="Editar este produto / ser-vivo"
+                                                    >
+                                                        <Pencil className="h-3.5 w-3.5 text-sky-600" />
+                                                        <span className="font-semibold text-[11px]">Editar</span>
+                                                    </button>
+                                                    {p.quantity > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setLossInitialProduct(p)
+                                                                setIsLossModalOpen(true)
+                                                            }}
+                                                            className="inline-flex items-center gap-1 px-2 py-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-rose-200"
+                                                            title="Registrar perda ou baixa de estoque deste item"
+                                                        >
+                                                            <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
+                                                            <span className="font-semibold text-[11px]">Baixa</span>
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     ))
@@ -425,6 +459,20 @@ function Products() {
                 product={editingProduct}
                 isOpen={!!editingProduct}
                 onClose={() => setEditingProduct(null)}
+                onSaved={(updated) => {
+                    setProducts((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
+                }}
+            />
+
+            {/* Modal de Registro de Perda / Baixa de Estoque */}
+            <StockLossModal
+                isOpen={isLossModalOpen}
+                products={products}
+                initialProduct={lossInitialProduct}
+                onClose={() => {
+                    setIsLossModalOpen(false)
+                    setLossInitialProduct(null)
+                }}
                 onSaved={(updated) => {
                     setProducts((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
                 }}

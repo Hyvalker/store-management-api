@@ -2,6 +2,7 @@ import {api} from './api'
 import type {
     CreateProductRequest,
     CreateStockEntryRequest,
+    CreateStockLossRequest,
     Product,
     UpdateProductRequest
 } from '../types/product'
@@ -23,6 +24,11 @@ export async function createProduct(data: CreateProductRequest): Promise<Product
 
 export async function createStockEntry(data: CreateStockEntryRequest): Promise<Product> {
     const response = await api.post<Product>('/products/stock-entry', data)
+    return response.data
+}
+
+export async function createStockLoss(data: CreateStockLossRequest): Promise<Product> {
+    const response = await api.post<Product>('/products/stock-loss', data)
     return response.data
 }
 

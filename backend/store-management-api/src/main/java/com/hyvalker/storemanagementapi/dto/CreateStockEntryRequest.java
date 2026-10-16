@@ -20,11 +20,11 @@ public class CreateStockEntryRequest {
     private Long productId;
 
     @Schema (
-            description = "Quantidade recebida na entrada.",
+            description = "Quantidade recebida na entrada (0 permitido para reajuste de preço auditado por administrador).",
             example = "10"
     )
     @NotNull(message = "A quantidade deve ser informada.")
-    @Positive(message = "A quantidade deve ser maior que zero.")
+    @jakarta.validation.constraints.PositiveOrZero(message = "A quantidade não pode ser negativa.")
     private Integer quantity;
 
     @Schema (

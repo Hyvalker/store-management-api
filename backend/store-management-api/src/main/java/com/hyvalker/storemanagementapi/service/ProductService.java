@@ -266,6 +266,15 @@ public class ProductService {
 
     @Transactional
     public ProductResponseDTO createStockEntry(CreateStockEntryRequest request, boolean isAdmin) {
+        if (request.getQuantity() == null || request.getQuantity() < 0) {
+            throw new InvalidProductException("A quantidade de entrada não pode ser negativa.");
+        }
+        if (request.getQuantity() == 0 && !isAdmin) {
+            throw new AccessDeniedException(
+                    "Somente administradores podem realizar reajuste de preço sem entrada física de estoque."
+            );
+        }
+
         Product product = productRepository.findByIdWithLock(request.getProductId())
                 .or(() -> productRepository.findById(request.getProductId()))
                 .orElseThrow(() -> new ProductNotFoundException(
@@ -362,17 +371,13 @@ public class ProductService {
                     }
 
                     if (request.getImageSlug() != null && !request.getImageSlug().isBlank()) {
-                        product.setImageSlug(request.getImageSlug());
+                        product.setImageSlug(request.getImageSlug().trim());
                     } else if (product.getImageSlug() == null || product.getImageSlug().isBlank()) {
                         product.setImageSlug(taxonomyClassifierService.resolveImageSlug(productName, product.getSubCategory()));
                     }
 
-                    applyPricing(
-                            product,
-                            request.getCostPrice(),
-                            request.getSalePrice(),
-                            request.getProfitMargin()
-                    );
+                    // Preços e margens NÃO são alterados no update cadastral;
+                    // toda atualização financeira deve passar por StockMovement (createStockEntry).
 
                     Product savedProduct = productRepository.save(product);
 

@@ -537,7 +537,9 @@ function ProductForm({onSuccess}: ProductFormProps) {
 
                         <div className="flex-1 space-y-1.5">
                             <div className="text-xs text-slate-600">
-                                {customImageSlug ? (
+                                {selectedImageFile ? (
+                                    <span>Nova foto selecionada: <code className="font-mono text-[11px] text-slate-800 bg-slate-50 px-1 py-0.5 rounded-md border border-slate-200">{selectedImageFile.name}</code></span>
+                                ) : customImageSlug ? (
                                     <span>Foto personalizada: <code className="font-mono text-[11px] text-slate-800 bg-slate-50 px-1 py-0.5 rounded-md border border-slate-200">{customImageSlug}</code></span>
                                 ) : selectedSpecies?.imageSlug ? (
                                     <span>Foto do Catálogo Mestre vinculada automaticamente.</span>
@@ -562,11 +564,11 @@ function ProductForm({onSuccess}: ProductFormProps) {
                                     <span>Subir Foto</span>
                                 </label>
 
-                                {customImageSlug && (
+                                {(selectedImageFile || customImagePreview || customImageSlug) && (
                                     <button
                                         type="button"
                                         onClick={handleRemovePhoto}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-semibold transition-colors"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                                     >
                                         <Trash2 className="h-3.5 w-3.5" />
                                         <span>Remover</span>
