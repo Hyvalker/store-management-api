@@ -9,7 +9,10 @@ package com.hyvalker.storemanagementapi.model;
  */
 public enum OperatorRole {
 
-    /** Dono/gerente: acesso total, incluindo painel gerencial, configurações, preços e estornos. */
+    /** Master admin / Desenvolvedor: acesso total irrestrito, resolução de chamados e controle da plataforma. */
+    SUPER_ADMIN,
+
+    /** Dono/gerente: acesso comercial total, produtos, dashboard financeiro, regras de desconto e equipe. */
     ADMIN,
 
     /** Funcionário de balcão: vende, recebe pagamentos, repõe estoque e atende clientes. */

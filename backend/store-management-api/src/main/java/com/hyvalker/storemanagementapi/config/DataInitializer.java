@@ -35,12 +35,20 @@ public class DataInitializer implements CommandLineRunner {
             log.info("Nenhum operador encontrado no banco de dados. Criando operadores padrão...");
 
             Operator admin = new Operator();
-            admin.setName("Administrador");
+            admin.setName("Administrador Master");
             admin.setUsername("admin");
             admin.setPassword(passwordEncoder.encode("admin123"));
-            admin.setRole(OperatorRole.ADMIN);
+            admin.setRole(OperatorRole.SUPER_ADMIN);
             admin.setActive(true);
             operatorRepository.save(admin);
+
+            Operator marcelo = new Operator();
+            marcelo.setName("Marcelo Camargo");
+            marcelo.setUsername("marcelo");
+            marcelo.setPassword(passwordEncoder.encode("marcelo123"));
+            marcelo.setRole(OperatorRole.ADMIN);
+            marcelo.setActive(true);
+            operatorRepository.save(marcelo);
 
             Operator operator = new Operator();
             operator.setName("Operador Balcão");
@@ -50,7 +58,16 @@ public class DataInitializer implements CommandLineRunner {
             operator.setActive(true);
             operatorRepository.save(operator);
 
-            log.info("Operadores padrão criados com sucesso: 'admin' (senha: admin123) e 'operador' (senha: operador123)");
+            log.info("Operadores padrão criados: 'admin' (SUPER_ADMIN), 'marcelo' (ADMIN) e 'operador' (OPERATOR)");
+        } else {
+            // Se já existem operadores, garante que 'admin' seja SUPER_ADMIN se ainda for ADMIN
+            operatorRepository.findByUsernameIgnoreCase("admin").ifPresent(admin -> {
+                if (admin.getRole() != OperatorRole.SUPER_ADMIN) {
+                    admin.setRole(OperatorRole.SUPER_ADMIN);
+                    operatorRepository.save(admin);
+                    log.info("Operador 'admin' promovido para SUPER_ADMIN.");
+                }
+            });
         }
     }
 }

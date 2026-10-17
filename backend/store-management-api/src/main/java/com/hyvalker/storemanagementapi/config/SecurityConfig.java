@@ -80,29 +80,31 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/products/*/image").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/products/*/image").authenticated()
 
-                        // Somente ADMIN: gestão de operadores e painel gerencial (faturamento/lucro)
-                        .requestMatchers("/operators/**").hasRole("ADMIN")
-                        .requestMatchers("/dashboard/**").hasRole("ADMIN")
+                        // Somente ADMIN ou SUPER_ADMIN: gestão de operadores e painel gerencial (faturamento/lucro)
+                        .requestMatchers("/operators/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers("/dashboard/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
 
                         // Edição cadastral e curadoria (nome, código de barras, subcategoria, foto) permitida para operadores autenticados
                         .requestMatchers(HttpMethod.PUT, "/products/**").authenticated()
 
-                        // Somente ADMIN: cadastro inicial, desativação e reativação de produtos
-                        .requestMatchers(HttpMethod.POST, "/products").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/products/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PATCH, "/products/*/reactivate").hasRole("ADMIN")
+                        // Somente ADMIN ou SUPER_ADMIN: cadastro inicial, desativação e reativação de produtos
+                        .requestMatchers(HttpMethod.POST, "/products").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/products/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/products/*/reactivate").hasAnyRole("ADMIN", "SUPER_ADMIN")
 
-                        // Somente ADMIN: desativar e reativar clientes
-                        .requestMatchers(HttpMethod.DELETE, "/users/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PATCH, "/users/*/reactivate").hasRole("ADMIN")
+                        // Somente ADMIN ou SUPER_ADMIN: desativar e reativar clientes
+                        .requestMatchers(HttpMethod.DELETE, "/users/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/users/*/reactivate").hasAnyRole("ADMIN", "SUPER_ADMIN")
 
-                        // Somente ADMIN: salvar/atualizar configurações globais da loja
-                        .requestMatchers(HttpMethod.PUT, "/settings/**").hasRole("ADMIN")
+                        // Somente ADMIN ou SUPER_ADMIN: salvar/atualizar configurações globais da loja
+                        .requestMatchers(HttpMethod.PUT, "/settings/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
 
-                        // Somente ADMIN: exclusão de anotações do sistema
-                        .requestMatchers(HttpMethod.DELETE, "/system-notes/**").hasRole("ADMIN")
+                        // Somente SUPER_ADMIN (Desenvolvedor): resolução, reabertura e exclusão de demandas/anotações do sistema
+                        .requestMatchers(HttpMethod.PATCH, "/system-notes/*/resolve").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/system-notes/*/reopen").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/system-notes/**").hasRole("SUPER_ADMIN")
 
-                        // Todo o resto (vendas, reposição, clientes, aquários, leitura de configurações...) exige apenas estar logado.
+                        // Todo o resto (vendas, reposição, clientes, aquários, leitura de configurações, criação de anotações...) exige apenas estar logado.
                         // Obs.: o ESTORNO de pedidos pagos é verificado dentro do OrderController.
                         .anyRequest().authenticated())
 

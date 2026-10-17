@@ -1,4 +1,4 @@
-export type OperatorRole = 'ADMIN' | 'OPERATOR'
+export type OperatorRole = 'SUPER_ADMIN' | 'ADMIN' | 'OPERATOR'
 
 export interface Operator {
     id: number

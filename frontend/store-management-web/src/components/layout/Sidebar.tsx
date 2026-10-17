@@ -34,11 +34,16 @@ const menuItems = [
 ]
 
 function Sidebar({isOpen = false, onClose}: SidebarProps) {
-    const {operator, isAdmin, logout} = useAuth()
+    const {operator, isAdmin, isSuperAdmin, logout} = useAuth()
     const {toast} = useToast()
     const [pendingNotesCount, setPendingNotesCount] = useState(0)
 
     useEffect(() => {
+        if (!isSuperAdmin) {
+            setPendingNotesCount(0)
+            return
+        }
+
         const fetchCount = () => {
             if (document.visibilityState === 'visible') {
                 getPendingNotesCount().then(setPendingNotesCount).catch(() => {})
@@ -59,7 +64,7 @@ function Sidebar({isOpen = false, onClose}: SidebarProps) {
             clearInterval(interval)
             document.removeEventListener('visibilitychange', handleVisibilityChange)
         }
-    }, [])
+    }, [isSuperAdmin])
 
     function handleLogout() {
         if (window.confirm('Deseja realmente encerrar a sessão?')) {
@@ -137,7 +142,7 @@ function Sidebar({isOpen = false, onClose}: SidebarProps) {
                                     <Icon className="h-4 w-4" />
                                     <span>{item.label}</span>
                                 </div>
-                                {item.hasBadge && pendingNotesCount > 0 && (
+                                {item.hasBadge && isSuperAdmin && pendingNotesCount > 0 && (
                                     <span
                                         className="rounded-full bg-rose-500 text-white px-2 py-0.5 text-[10px] font-bold shadow-xs"
                                         title={`${pendingNotesCount} foto(s) ou anotação(ões) pendente(s)`}
@@ -212,7 +217,7 @@ function Sidebar({isOpen = false, onClose}: SidebarProps) {
                                     {operator.name}
                                 </p>
                                 <p className="text-[10px] text-slate-600 truncate leading-none">
-                                    {isAdmin ? 'Administrador' : 'Operador'}
+                                    {operator.role === 'SUPER_ADMIN' ? 'Master Admin' : operator.role === 'ADMIN' ? 'Administrador' : 'Operador'}
                                 </p>
                             </div>
                         </div>

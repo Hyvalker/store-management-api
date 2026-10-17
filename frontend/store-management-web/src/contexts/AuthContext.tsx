@@ -12,6 +12,7 @@ interface AuthContextValue {
     operator: Operator | null
     token: string | null
     isAuthenticated: boolean
+    isSuperAdmin: boolean
     isAdmin: boolean
     isOperator: boolean
     loading: boolean
@@ -93,7 +94,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     }, [])
 
     const isAuthenticated = !!token && !!operator && Boolean(operator.active)
-    const isAdmin = isAuthenticated && operator?.role === 'ADMIN'
+    const isSuperAdmin = isAuthenticated && operator?.role === 'SUPER_ADMIN'
+    const isAdmin = isAuthenticated && (operator?.role === 'ADMIN' || operator?.role === 'SUPER_ADMIN')
     const isOperator = isAuthenticated && operator?.role === 'OPERATOR'
 
     return (
@@ -102,6 +104,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
                 operator,
                 token,
                 isAuthenticated,
+                isSuperAdmin,
                 isAdmin,
                 isOperator,
                 loading,

@@ -64,7 +64,7 @@ const TYPE_CONFIG: Record<
 }
 
 function Notes() {
-    const {operator, isAdmin} = useAuth()
+    const {operator, isSuperAdmin} = useAuth()
     const {toast} = useToast()
     const navigate = useNavigate()
 
@@ -203,10 +203,12 @@ function Notes() {
                 <div>
                     <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2.5">
                         <MessageSquare className="h-6 w-6 text-sky-600" />
-                        <span>Anotações & Sugestões</span>
+                        <span>Anotações & Demandas do Sistema</span>
                     </h1>
                     <p className="text-xs text-slate-500 mt-1">
-                        Quadro de pendências da loja, fotos faltantes para o catálogo, ideias de melhorias e avisos da equipe.
+                        {isSuperAdmin
+                            ? 'Painel técnico: acompanhe, analise e conclua melhorias, bugs e solicitações de fotos enviadas pela equipe.'
+                            : 'Canal direto com o desenvolvedor: reporte problemas no sistema, sugira melhorias ou solicite inclusão de fotos.'}
                     </p>
                 </div>
 
@@ -228,7 +230,7 @@ function Notes() {
                         className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-all"
                     >
                         <Plus className="h-4 w-4" />
-                        <span>Nova Anotação</span>
+                        <span>Nova Sugestão / Demanda</span>
                     </button>
                 </div>
             </div>
@@ -468,30 +470,30 @@ function Notes() {
                                         )}
                                     </div>
 
-                                    <div className="flex items-center gap-1.5 self-end sm:self-auto">
-                                        {!isResolved ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleResolve(note.id)}
-                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                                                title="Marcar como atendido/resolvido"
-                                            >
-                                                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                                                <span>Concluir</span>
-                                            </button>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleReopen(note.id)}
-                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
-                                                title="Reabrir anotação"
-                                            >
-                                                <RefreshCw className="h-3.5 w-3.5" />
-                                                <span>Reabrir</span>
-                                            </button>
-                                        )}
+                                    {isSuperAdmin && (
+                                        <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                                            {!isResolved ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleResolve(note.id)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                                                    title="Marcar como atendido/resolvido"
+                                                >
+                                                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                                    <span>Concluir</span>
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleReopen(note.id)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                                                    title="Reabrir anotação"
+                                                >
+                                                    <RefreshCw className="h-3.5 w-3.5" />
+                                                    <span>Reabrir</span>
+                                                </button>
+                                            )}
 
-                                        {isAdmin && (
                                             <button
                                                 type="button"
                                                 onClick={() => handleDelete(note.id)}
@@ -500,8 +502,8 @@ function Notes() {
                                             >
                                                 <Trash2 className="h-3.5 w-3.5" />
                                             </button>
-                                        )}
-                                    </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         )

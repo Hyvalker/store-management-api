@@ -1,4 +1,4 @@
-import {useEffect, useState, useCallback, useMemo} from 'react'
+import {useEffect, useState, useCallback, useMemo, useRef} from 'react'
 import {useNavigate} from 'react-router-dom'
 import {
     TrendingUp,
@@ -26,7 +26,6 @@ import {
     Receipt,
     X,
     Flame,
-    ArrowRight,
     Sliders
 } from 'lucide-react'
 import {getDashboardSummary, getTopProducts} from '../../services/dashboardService'
@@ -55,6 +54,200 @@ interface DilutionItem {
 }
 
 type DashboardTab = 'overview' | 'stock-alerts' | 'loss-dilution'
+
+function toBRDate(isoDate: string): string {
+    if (!isoDate) return ''
+    const parts = isoDate.split('-')
+    if (parts.length !== 3) return isoDate
+    const [y, m, d] = parts
+    return `${d}/${m}/${y}`
+}
+
+function parseBRDateToISO(brDate: string): string | null {
+    const clean = brDate.trim()
+    const match = clean.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+    if (!match) return null
+    const [, d, m, y] = match
+    const day = parseInt(d, 10)
+    const month = parseInt(m, 10)
+    const year = parseInt(y, 10)
+    if (day < 1 || day > 31 || month < 1 || month > 12 || year < 1900 || year > 2100) {
+        return null
+    }
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+interface BrazilianDateInputProps {
+    value: string // ISO 'YYYY-MM-DD'
+    onChange: (isoValue: string) => void
+}
+
+function BrazilianDateInput({value, onChange}: BrazilianDateInputProps) {
+    const [textValue, setTextValue] = useState(() => toBRDate(value))
+    const hiddenDateInputRef = useRef<HTMLInputElement>(null)
+
+    useEffect(() => {
+        setTextValue(toBRDate(value))
+    }, [value])
+
+    function handleTextChange(raw: string) {
+        const digits = raw.replace(/\D/g, '').slice(0, 8)
+        let formatted = ''
+        if (digits.length <= 2) {
+            formatted = digits
+        } else if (digits.length <= 4) {
+            formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`
+        } else {
+            formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`
+        }
+        setTextValue(formatted)
+
+        if (formatted.length === 10) {
+            const iso = parseBRDateToISO(formatted)
+            if (iso) {
+                onChange(iso)
+            }
+        }
+    }
+
+    function handleNativeDateChange(e: React.ChangeEvent<HTMLInputElement>) {
+        if (e.target.value) {
+            onChange(e.target.value)
+            setTextValue(toBRDate(e.target.value))
+        }
+    }
+
+    function openCalendar() {
+        if (hiddenDateInputRef.current) {
+            if ('showPicker' in HTMLInputElement.prototype) {
+                hiddenDateInputRef.current.showPicker()
+            } else {
+                hiddenDateInputRef.current.focus()
+            }
+        }
+    }
+
+    return (
+        <div className="relative inline-flex items-center">
+            <input
+                type="text"
+                value={textValue}
+                onChange={(e) => handleTextChange(e.target.value)}
+                placeholder="DD/MM/AAAA"
+                maxLength={10}
+                className="w-24 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white placeholder-slate-500 focus:outline-hidden focus:border-sky-500 text-center"
+            />
+            <button
+                type="button"
+                onClick={openCalendar}
+                className="p-1 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                title="Abrir calendário"
+            >
+                <Calendar className="h-3.5 w-3.5" />
+            </button>
+            <input
+                ref={hiddenDateInputRef}
+                type="date"
+                value={value}
+                onChange={handleNativeDateChange}
+                className="absolute opacity-0 pointer-events-none w-0 h-0"
+                tabIndex={-1}
+                aria-hidden="true"
+            />
+        </div>
+    )
+}
+
+interface DateRangeSelectorBarProps {
+    startDate: string
+    endDate: string
+    preset: '7' | '30' | 'month' | '90'
+    onPresetChange: (selected: '7' | '30' | 'month' | '90') => void
+    onStartDateChange: (iso: string) => void
+    onEndDateChange: (iso: string) => void
+    onRefresh: () => void
+    title?: string
+}
+
+function DateRangeSelectorBar({
+    startDate,
+    endDate,
+    preset,
+    onPresetChange,
+    onStartDateChange,
+    onEndDateChange,
+    onRefresh,
+    title,
+}: DateRangeSelectorBarProps) {
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 p-3 rounded-2xl border border-slate-800 text-white shadow-xs">
+            <div className="flex flex-wrap items-center gap-2">
+                {title && (
+                    <span className="text-xs font-semibold text-sky-400 mr-1 hidden sm:inline">
+                        {title}:
+                    </span>
+                )}
+                <div className="flex items-center gap-1 bg-slate-800 p-1 rounded-xl border border-slate-700">
+                    <button
+                        type="button"
+                        onClick={() => onPresetChange('7')}
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                            preset === '7' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white'
+                        }`}
+                    >
+                        7 dias
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => onPresetChange('30')}
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                            preset === '30' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white'
+                        }`}
+                    >
+                        30 dias
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => onPresetChange('month')}
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                            preset === 'month' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white'
+                        }`}
+                    >
+                        Este Mês
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => onPresetChange('90')}
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                            preset === '90' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white'
+                        }`}
+                    >
+                        90 dias
+                    </button>
+                </div>
+
+                <div className="h-4 w-px bg-slate-700 mx-1 hidden sm:block" />
+
+                <div className="flex items-center gap-1.5 text-xs text-slate-300 bg-slate-800/80 px-2.5 py-1 rounded-xl border border-slate-700">
+                    <span className="text-[11px] text-slate-400 font-medium">De:</span>
+                    <BrazilianDateInput value={startDate} onChange={onStartDateChange} />
+                    <span className="text-[11px] text-slate-400 font-medium">até:</span>
+                    <BrazilianDateInput value={endDate} onChange={onEndDateChange} />
+                </div>
+            </div>
+
+            <button
+                type="button"
+                onClick={onRefresh}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer border border-slate-700 ml-auto"
+                title="Recarregar dados do período"
+            >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Atualizar</span>
+            </button>
+        </div>
+    )
+}
 
 function Dashboard() {
     const {toast} = useToast()
@@ -572,170 +765,12 @@ function Dashboard() {
                         Centro de Gestão & Indicadores
                     </h1>
                     <p className="text-slate-400 text-xs mt-1">
-                        Acompanhe faturamento, gráficos de giro, alertas preventivos de estoque e compensação inteligente.
+                        Acompanhe faturamento, gráficos de giro, contas a receber, alertas de estoque e compensação inteligente.
                     </p>
-                </div>
-
-                {/* Period Controls */}
-                <div className="flex flex-wrap items-center gap-2 bg-slate-800 p-1.5 rounded-xl border border-slate-700">
-                    <button
-                        type="button"
-                        onClick={() => handlePresetChange('7')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                            preset === '7' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white'
-                        }`}
-                    >
-                        7 dias
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => handlePresetChange('30')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                            preset === '30' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white'
-                        }`}
-                    >
-                        30 dias
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => handlePresetChange('month')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                            preset === 'month' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white'
-                        }`}
-                    >
-                        Este Mês
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => handlePresetChange('90')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                            preset === '90' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white'
-                        }`}
-                    >
-                        90 dias
-                    </button>
-
-                    <div className="h-4 w-px bg-slate-700 mx-1 hidden sm:block" />
-
-                    <div className="flex items-center gap-1.5 text-xs text-slate-300">
-                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                        <input
-                            type="date"
-                            value={startDate}
-                            onChange={(e) => setStartDate(e.target.value)}
-                            className="bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-[11px] text-white focus:outline-hidden"
-                        />
-                        <span>até</span>
-                        <input
-                            type="date"
-                            value={endDate}
-                            onChange={(e) => setEndDate(e.target.value)}
-                            className="bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-[11px] text-white focus:outline-hidden"
-                        />
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={fetchData}
-                        className="p-1.5 text-slate-400 hover:text-white rounded-md transition-colors cursor-pointer"
-                        title="Recarregar dados"
-                    >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                    </button>
                 </div>
             </div>
 
-            {error && (
-                <div className="p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-medium">
-                    {error}
-                </div>
-            )}
-
-            {/* Financial & Operational KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {/* 1. Faturamento */}
-                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-                    <div className="flex items-center justify-between text-slate-500 mb-2">
-                        <span className="text-xs font-medium">Faturamento no Período</span>
-                        <DollarSign className="h-4 w-4 text-emerald-600" />
-                    </div>
-                    <p className="text-2xl font-black text-slate-900">
-                        R$ {summary ? Number(summary.revenue || 0).toFixed(2) : '0,00'}
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                        {paidOrdersInPeriodCount} venda(s) quitada(s) no período
-                    </p>
-                </div>
-
-                {/* 2. Lucro Bruto */}
-                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-                    <div className="flex items-center justify-between text-slate-500 mb-2">
-                        <span className="text-xs font-medium">Lucro Bruto Estimado</span>
-                        <TrendingUp className="h-4 w-4 text-sky-600" />
-                    </div>
-                    <p className="text-2xl font-black text-sky-700">
-                        R$ {summary ? Number(summary.grossProfit || 0).toFixed(2) : '0,00'}
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                        Margem: {summary && summary.revenue > 0 ? ((summary.grossProfit / summary.revenue) * 100).toFixed(1) : '0'}% sobre vendas
-                    </p>
-                </div>
-
-                {/* 3. Ticket Médio */}
-                <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-                    <div className="flex items-center justify-between text-slate-500 mb-2">
-                        <span className="text-xs font-medium">Ticket Médio por Venda</span>
-                        <Receipt className="h-4 w-4 text-indigo-600" />
-                    </div>
-                    <p className="text-2xl font-black text-slate-900">
-                        R$ {averageTicket.toFixed(2)}
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                        Média gasta por transação
-                    </p>
-                </div>
-
-                {/* 4. Alerta de Estoque Crítico (Card com Ação Direta) */}
-                <div
-                    onClick={() => setActiveTab('stock-alerts')}
-                    className={`p-5 rounded-2xl border shadow-xs transition-all cursor-pointer relative group ${
-                        allAlertProducts.length > 0
-                            ? 'bg-rose-50/60 border-rose-300 hover:border-rose-400 hover:bg-rose-50'
-                            : 'bg-white border-slate-200/80 hover:border-slate-300'
-                    }`}
-                >
-                    <div className="flex items-center justify-between mb-2">
-                        <span className={`text-xs font-bold ${allAlertProducts.length > 0 ? 'text-rose-800' : 'text-slate-500'}`}>
-                            Estoque Crítico / Ruptura
-                        </span>
-                        {allAlertProducts.length > 0 ? (
-                            <span className="flex h-3 w-3 relative">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span>
-                            </span>
-                        ) : (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                        )}
-                    </div>
-                    <p className={`text-2xl font-black ${allAlertProducts.length > 0 ? 'text-rose-700' : 'text-slate-900'}`}>
-                        {allAlertProducts.length === 1 ? '1 item' : `${allAlertProducts.length} itens`}
-                    </p>
-                    <div className="flex items-center justify-between mt-1">
-                        <p className={`text-[11px] ${allAlertProducts.length > 0 ? 'text-rose-700 font-medium' : 'text-slate-400'}`}>
-                            {outOfStockProducts.length > 0
-                                ? `${outOfStockProducts.length} esgotado(s) • ${criticalStockProducts.length} crítico(s)`
-                                : allAlertProducts.length > 0
-                                ? `${criticalStockProducts.length} crítico(s) • ${lowStockProducts.length} baixo(s)`
-                                : 'Estoque saudável'}
-                        </p>
-                        <span className="text-[10px] text-rose-600 font-bold group-hover:underline flex items-center gap-0.5">
-                            Ver alertas <ArrowRight className="h-3 w-3" />
-                        </span>
-                    </div>
-                </div>
-            </div>
-
-            {/* Dashboard Navigation Tabs */}
+            {/* Dashboard Navigation Tabs (Moved directly below top header) */}
             <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
                 <button
                     type="button"
@@ -747,7 +782,7 @@ function Dashboard() {
                     }`}
                 >
                     <BarChart3 className="h-4 w-4" />
-                    <span>Visão Geral & Gráficos</span>
+                    <span>Métricas Financeiras & Vendas</span>
                 </button>
 
                 <button
@@ -788,11 +823,88 @@ function Dashboard() {
                 </button>
             </div>
 
+            {error && (
+                <div className="p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-medium">
+                    {error}
+                </div>
+            )}
+
             {/* ======================================================== */}
-            {/* TAB 1: VISÃO GERAL & GRÁFICOS INTERATIVOS                */}
+            {/* TAB 1: MÉTRICAS FINANCEIRAS & VENDAS                     */}
             {/* ======================================================== */}
             {activeTab === 'overview' && (
                 <div className="space-y-6 animate-in fade-in duration-150">
+                    {/* Period Controls with Brazilian Date Format */}
+                    <DateRangeSelectorBar
+                        startDate={startDate}
+                        endDate={endDate}
+                        preset={preset}
+                        onPresetChange={handlePresetChange}
+                        onStartDateChange={setStartDate}
+                        onEndDateChange={setEndDate}
+                        onRefresh={fetchData}
+                        title="Período Financeiro"
+                    />
+
+                    {/* 4 Financial KPI Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {/* 1. Faturamento */}
+                        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+                            <div className="flex items-center justify-between text-slate-500 mb-2">
+                                <span className="text-xs font-medium">Faturamento no Período</span>
+                                <DollarSign className="h-4 w-4 text-emerald-600" />
+                            </div>
+                            <p className="text-2xl font-black text-slate-900">
+                                R$ {summary ? Number(summary.revenue || 0).toFixed(2) : '0,00'}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-1">
+                                {paidOrdersInPeriodCount} venda(s) quitada(s) no período
+                            </p>
+                        </div>
+
+                        {/* 2. Lucro Bruto */}
+                        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+                            <div className="flex items-center justify-between text-slate-500 mb-2">
+                                <span className="text-xs font-medium">Lucro Bruto Estimado</span>
+                                <TrendingUp className="h-4 w-4 text-sky-600" />
+                            </div>
+                            <p className="text-2xl font-black text-sky-700">
+                                R$ {summary ? Number(summary.grossProfit || 0).toFixed(2) : '0,00'}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-1">
+                                Margem: {summary && summary.revenue > 0 ? ((summary.grossProfit / summary.revenue) * 100).toFixed(1) : '0'}% sobre vendas
+                            </p>
+                        </div>
+
+                        {/* 3. Ticket Médio */}
+                        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+                            <div className="flex items-center justify-between text-slate-500 mb-2">
+                                <span className="text-xs font-medium">Ticket Médio por Venda</span>
+                                <Receipt className="h-4 w-4 text-indigo-600" />
+                            </div>
+                            <p className="text-2xl font-black text-slate-900">
+                                R$ {averageTicket.toFixed(2)}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-1">
+                                Média gasta por transação quitada
+                            </p>
+                        </div>
+
+                        {/* 4. Contas a Receber (Pendentes) */}
+                        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+                            <div className="flex items-center justify-between text-slate-500 mb-2">
+                                <span className="text-xs font-medium">Contas a Receber (Pendentes)</span>
+                                <Clock className="h-4 w-4 text-amber-600" />
+                            </div>
+                            <p className="text-2xl font-black text-amber-700">
+                                R$ {totalPendingAmount.toFixed(2)}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-1">
+                                {pendingOrders.length} pedido(s) aguardando quitação
+                            </p>
+                        </div>
+                    </div>
+
                     {/* Top Row: Daily Sales Trend Chart + Quick Distribution Panel */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         {/* Daily Sales Bar Chart (Span 2 cols) */}
@@ -806,7 +918,7 @@ function Dashboard() {
                                         </h2>
                                     </div>
                                     <p className="text-[11px] text-slate-400 mt-0.5">
-                                        Distribuição de vendas no período selecionado ({startDate} até {endDate})
+                                        Distribuição de vendas no período selecionado ({toBRDate(startDate)} até {toBRDate(endDate)})
                                     </p>
                                 </div>
 
@@ -1216,6 +1328,33 @@ function Dashboard() {
             {/* ======================================================== */}
             {activeTab === 'stock-alerts' && (
                 <div className="space-y-6 animate-in fade-in duration-150">
+                    {/* Header Banner for Stock Control */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+                        <div>
+                            <div className="flex items-center gap-2 text-rose-600 text-xs font-bold uppercase tracking-wider mb-1">
+                                <AlertTriangle className="h-4 w-4" />
+                                <span>Controle Preventivo de Estoque em Tempo Real</span>
+                            </div>
+                            <h2 className="text-lg font-bold text-slate-900">
+                                Central de Alertas de Estoque
+                            </h2>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                Monitoramento instantâneo do catálogo. O estoque reflete a posição física atual e independe de filtro de datas.
+                            </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => navigate('/settings?tab=stock-alerts')}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer border border-slate-200 shadow-2xs"
+                            >
+                                <Sliders className="h-3.5 w-3.5 text-slate-600" />
+                                <span>Configurar Limiares</span>
+                            </button>
+                        </div>
+                    </div>
+
                     {/* Summary Cards of Stock Alerts */}
                     {/* Top KPI row of alerts */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1485,6 +1624,18 @@ function Dashboard() {
             {/* ======================================================== */}
             {activeTab === 'loss-dilution' && (
                 <div className="space-y-6 animate-in fade-in duration-150">
+                    {/* Period Controls with Brazilian Date Format for simulation baseline */}
+                    <DateRangeSelectorBar
+                        startDate={startDate}
+                        endDate={endDate}
+                        preset={preset}
+                        onPresetChange={handlePresetChange}
+                        onStartDateChange={setStartDate}
+                        onEndDateChange={setEndDate}
+                        onRefresh={fetchData}
+                        title="Base de Vendas para Projeção"
+                    />
+
                     <div className="bg-gradient-to-br from-slate-900 via-sky-950 to-slate-900 rounded-2xl p-6 text-white border border-sky-800/50 shadow-md">
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
                             <div>

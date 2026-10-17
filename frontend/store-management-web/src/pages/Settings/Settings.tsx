@@ -1,5 +1,6 @@
 import {useState, useEffect, useCallback} from 'react'
 import type {SubmitEvent} from 'react'
+import {useSearchParams} from 'react-router-dom'
 import {
     Sliders,
     CheckCircle2,
@@ -19,7 +20,8 @@ import {
     Lock,
     Eye,
     EyeOff,
-    Loader2
+    Loader2,
+    TestTube2
 } from 'lucide-react'
 import {
     getPaymentDiscounts,
@@ -44,9 +46,24 @@ import {useToast} from '../../contexts/ToastContext'
 import type {Operator, OperatorRole} from '../../types/auth'
 import {WaterParametersSettingsCard} from '../../components/settings/WaterParametersSettingsCard'
 
+type SettingsTab = 'discounts' | 'stock-alerts' | 'water-params' | 'users'
+
 function Settings() {
     const {toast} = useToast()
-    const {operator: currentOperator, isAdmin} = useAuth()
+    const {operator: currentOperator, isAdmin, isSuperAdmin} = useAuth()
+    const [searchParams, setSearchParams] = useSearchParams()
+
+    const initialTab = searchParams.get('tab') as SettingsTab
+    const [activeTab, setActiveTab] = useState<SettingsTab>(
+        ['discounts', 'stock-alerts', 'water-params', 'users'].includes(initialTab)
+            ? initialTab
+            : 'discounts'
+    )
+
+    function handleTabChange(tab: SettingsTab) {
+        setActiveTab(tab)
+        setSearchParams({tab})
+    }
 
     const [discounts, setDiscounts] = useState<PaymentDiscountSettings>({
         pix: 10,
@@ -324,8 +341,64 @@ function Settings() {
                 </div>
             )}
 
-            {/* Discount Configuration Card */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6">
+            {/* Settings Navigation Tabs */}
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+                <button
+                    type="button"
+                    onClick={() => handleTabChange('discounts')}
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        activeTab === 'discounts'
+                            ? 'bg-sky-600 text-white shadow-xs'
+                            : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200'
+                    }`}
+                >
+                    <Sliders className="h-4 w-4" />
+                    <span>Descontos Comerciais</span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => handleTabChange('stock-alerts')}
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        activeTab === 'stock-alerts'
+                            ? 'bg-rose-600 text-white shadow-xs'
+                            : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200'
+                    }`}
+                >
+                    <AlertTriangle className="h-4 w-4" />
+                    <span>Alertas de Estoque</span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => handleTabChange('water-params')}
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        activeTab === 'water-params'
+                            ? 'bg-teal-600 text-white shadow-xs'
+                            : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200'
+                    }`}
+                >
+                    <TestTube2 className="h-4 w-4" />
+                    <span>Parâmetros da Água</span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => handleTabChange('users')}
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        activeTab === 'users'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200'
+                    }`}
+                >
+                    <Users className="h-4 w-4" />
+                    <span>Usuários & Segurança</span>
+                </button>
+            </div>
+
+            {/* TAB 1: Descontos Comerciais */}
+            {activeTab === 'discounts' && (
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6 animate-in fade-in">
                 <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
                     <div className="h-10 w-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
                         <Sliders className="h-5 w-5" />
@@ -445,9 +518,11 @@ function Settings() {
                     </div>
                 </form>
             </div>
+            )}
 
-            {/* Stock Alerts Thresholds Card */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6">
+            {/* TAB 2: Alertas de Estoque */}
+            {activeTab === 'stock-alerts' && (
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6 animate-in fade-in">
                 <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
                     <div className="h-10 w-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
                         <AlertTriangle className="h-5 w-5" />
@@ -545,16 +620,24 @@ function Settings() {
                     </button>
                 </div>
             </div>
+            )}
 
-            {/* Water Parameters Alerts & Thresholds Card */}
-            <WaterParametersSettingsCard />
+            {/* TAB 3: Parâmetros da Água */}
+            {activeTab === 'water-params' && (
+                <div className="animate-in fade-in">
+                    <WaterParametersSettingsCard />
+                </div>
+            )}
 
-            {/* Change My Password Card */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
-                <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-                    <div className="h-10 w-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center">
-                        <KeyRound className="h-5 w-5" />
-                    </div>
+            {/* TAB 4: Usuários & Segurança */}
+            {activeTab === 'users' && (
+            <div className="space-y-6 animate-in fade-in">
+                {/* Change My Password Card */}
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
+                    <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
+                        <div className="h-10 w-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center">
+                            <KeyRound className="h-5 w-5" />
+                        </div>
                     <div>
                         <h2 className="text-base font-bold text-slate-900">
                             Alterar Minha Senha de Acesso
@@ -714,7 +797,12 @@ function Settings() {
                                                     @{op.username}
                                                 </td>
                                                 <td className="py-3 px-3">
-                                                    {op.role === 'ADMIN' ? (
+                                                    {op.role === 'SUPER_ADMIN' ? (
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 text-[10px] font-bold">
+                                                            <Shield className="h-3 w-3 text-purple-600" />
+                                                            <span>MASTER ADMIN</span>
+                                                        </span>
+                                                    ) : op.role === 'ADMIN' ? (
                                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
                                                             <Shield className="h-3 w-3 text-emerald-600" />
                                                             <span>ADMINISTRADOR</span>
@@ -792,6 +880,8 @@ function Settings() {
                     )}
                 </div>
             )}
+            </div>
+            )}
 
             {/* Modal: Novo Operador */}
             {showNewOperatorModal && (
@@ -854,6 +944,7 @@ function Settings() {
                                     >
                                         <option value="OPERATOR">Operador Balcão</option>
                                         <option value="ADMIN">Administrador</option>
+                                        {isSuperAdmin && <option value="SUPER_ADMIN">Master Admin</option>}
                                     </select>
                                 </div>
                             </div>

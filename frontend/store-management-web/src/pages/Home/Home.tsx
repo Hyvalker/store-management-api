@@ -15,7 +15,9 @@ import {
     ChevronLeft,
     ChevronRight,
     ChevronsLeft,
-    ChevronsRight
+    ChevronsRight,
+    Eye,
+    EyeOff
 } from 'lucide-react'
 import {getProducts} from '../../services/productService'
 import type {Product} from '../../types/product'
@@ -32,6 +34,7 @@ function Home() {
     const [tableSearch, setTableSearch] = useState('')
     const [currentPage, setCurrentPage] = useState(1)
     const [itemsPerPage, setItemsPerPage] = useState<number>(20)
+    const [isCatalogHidden, setIsCatalogHidden] = useState(true)
     const searchInputRef = useRef<HTMLInputElement>(null)
 
     const loadProducts = useCallback(async () => {
@@ -454,12 +457,56 @@ function Home() {
                         >
                             <RefreshCw className="h-4 w-4" />
                         </button>
+
+                        {/* Toggle Ocultar/Mostrar Catálogo */}
+                        <button
+                            type="button"
+                            onClick={() => setIsCatalogHidden(!isCatalogHidden)}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-2xs ${
+                                isCatalogHidden
+                                    ? 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100'
+                                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                            }`}
+                            title={isCatalogHidden ? 'Exibir catálogo completo' : 'Ocultar catálogo'}
+                        >
+                            {isCatalogHidden ? (
+                                <>
+                                    <Eye className="h-3.5 w-3.5 text-sky-600" />
+                                    <span>Mostrar Catálogo</span>
+                                </>
+                            ) : (
+                                <>
+                                    <EyeOff className="h-3.5 w-3.5 text-slate-500" />
+                                    <span>Ocultar Catálogo</span>
+                                </>
+                            )}
+                        </button>
                     </div>
                 </div>
 
                 {loading ? (
                     <div className="py-12 text-center text-sm text-slate-400">
                         Carregando produtos...
+                    </div>
+                ) : isCatalogHidden && !tableSearch.trim() ? (
+                    <div className="py-10 px-4 text-center max-w-md mx-auto space-y-3">
+                        <div className="h-10 w-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
+                            <Package className="h-5 w-5" />
+                        </div>
+                        <div>
+                            <h4 className="text-sm font-bold text-slate-900">Catálogo Rápido Recolhido</h4>
+                            <p className="text-xs text-slate-500 mt-1">
+                                Utilize a busca rápida no topo da página para consultar preços na hora, ou clique abaixo para exibir a tabela completa de produtos.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setIsCatalogHidden(false)}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+                        >
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>Exibir Catálogo ({products.length} itens)</span>
+                        </button>
                     </div>
                 ) : filteredCatalog.length === 0 ? (
                     <div className="py-12 text-center text-slate-500 text-sm space-y-2">

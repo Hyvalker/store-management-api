@@ -54,12 +54,15 @@ public class OperatorService {
     public OperatorResponseDTO update(Long id, UpdateOperatorRequest request, Operator current) {
         Operator operator = findEntity(id);
 
-        boolean losesAdminAccess = operator.getRole() == OperatorRole.ADMIN
+        boolean isCurrentPrivileged = (operator.getRole() == OperatorRole.ADMIN || operator.getRole() == OperatorRole.SUPER_ADMIN);
+        boolean isRequestedPrivileged = (request.getRole() == OperatorRole.ADMIN || request.getRole() == OperatorRole.SUPER_ADMIN);
+
+        boolean losesAdminAccess = isCurrentPrivileged
                 && Boolean.TRUE.equals(operator.getActive())
-                && (request.getRole() != OperatorRole.ADMIN || !Boolean.TRUE.equals(request.getActive()));
+                && (!isRequestedPrivileged || !Boolean.TRUE.equals(request.getActive()));
 
         if (losesAdminAccess) {
-            ensureNotSelf(operator, current, "Você não pode remover o seu próprio acesso de administrador.");
+            ensureNotSelf(operator, current, "Você não pode remover o seu próprio acesso administrativo.");
             ensureAnotherActiveAdminExists();
         }
 
@@ -82,7 +85,8 @@ public class OperatorService {
         Operator operator = findEntity(id);
 
         ensureNotSelf(operator, current, "Você não pode desativar a sua própria conta.");
-        if (operator.getRole() == OperatorRole.ADMIN && Boolean.TRUE.equals(operator.getActive())) {
+        if ((operator.getRole() == OperatorRole.ADMIN || operator.getRole() == OperatorRole.SUPER_ADMIN)
+                && Boolean.TRUE.equals(operator.getActive())) {
             ensureAnotherActiveAdminExists();
         }
 
@@ -98,15 +102,17 @@ public class OperatorService {
     }
 
     private void ensureNotSelf(Operator target, Operator current, String message) {
-        if (target.getId().equals(current.getId())) {
+        if (current != null && target.getId().equals(current.getId())) {
             throw new InvalidOperatorOperationException(message);
         }
     }
 
     /** Garante que o sistema nunca fique sem nenhum administrador ativo (senão ninguém mais gerencia). */
     private void ensureAnotherActiveAdminExists() {
-        if (operatorRepository.countByRoleAndActiveTrue(OperatorRole.ADMIN) <= 1) {
-            throw new InvalidOperatorOperationException("O sistema precisa ter pelo menos um administrador ativo.");
+        long privilegedCount = operatorRepository.countByRoleAndActiveTrue(OperatorRole.ADMIN)
+                + operatorRepository.countByRoleAndActiveTrue(OperatorRole.SUPER_ADMIN);
+        if (privilegedCount <= 1) {
+            throw new InvalidOperatorOperationException("O sistema precisa ter pelo menos um administrador ativo no sistema.");
         }
     }
 
