@@ -104,6 +104,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/system-notes/*/reopen").hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/system-notes/**").hasRole("SUPER_ADMIN")
 
+                        // Somente ADMIN ou SUPER_ADMIN: exclusão de notas fiscais de fornecedor
+                        .requestMatchers(HttpMethod.DELETE, "/supplier-invoices/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+
                         // Todo o resto (vendas, reposição, clientes, aquários, leitura de configurações, criação de anotações...) exige apenas estar logado.
                         // Obs.: o ESTORNO de pedidos pagos é verificado dentro do OrderController.
                         .anyRequest().authenticated())

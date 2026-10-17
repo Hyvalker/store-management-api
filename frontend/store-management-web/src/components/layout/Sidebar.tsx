@@ -13,6 +13,7 @@ import {
     Lock,
     LogOut,
     MessageSquare,
+    FileSpreadsheet,
     X
 } from 'lucide-react'
 import {useAuth} from '../../contexts/AuthContext'
@@ -29,6 +30,7 @@ const menuItems = [
     {label: 'Produtos & Estoque', path: '/products', icon: Package},
     {label: 'Vendas & Pedidos', path: '/orders', icon: ShoppingCart},
     {label: 'Clientes', path: '/customers', icon: Users},
+    {label: 'Notas de Entrada', path: '/invoices', icon: FileSpreadsheet},
     {label: 'Catálogo de Ofertas', path: '/catalog', icon: Share2},
     {label: 'Anotações & Sugestões', path: '/notes', icon: MessageSquare, hasBadge: true},
 ]
