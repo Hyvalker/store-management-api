@@ -29,7 +29,7 @@ export interface BallingBrand {
     maintenanceSuggestedMlPer100L: number // dose diária média de manutenção
 }
 
-export const BALLING_BRANDS: BallingBrand[] = [
+export const DEFAULT_BALLING_BRANDS: BallingBrand[] = [
     {
         id: 'oceantech_ionic',
         name: 'OceanTech Ionic (Ionic Ca, Ionic KH, Ionic Mg)',
@@ -159,8 +159,84 @@ export const BALLING_BRANDS: BallingBrand[] = [
             }
         },
         maintenanceSuggestedMlPer100L: 10
+    },
+    {
+        id: 'custom_balling_manual',
+        name: 'Personalizado / Sais P.A. (Fórmula Manual)',
+        description: 'Fórmula personalizada configurada manualmente pelo aquarista ou com sais P.A. de alta pureza.',
+        components: {
+            kh: {
+                name: 'Solução KH Personalizada (Bicarbonato / Buffer)',
+                formulaFactor: 10.0, // 10 mL / 100L = +1.0 dKH
+                instructions: 'Dosar no sump com circulação rápida pela manhã.'
+            },
+            calcium: {
+                name: 'Solução Cálcio Personalizada (Cloreto de Cálcio)',
+                formulaFactor: 70.0, // 10 mL / 100L = +7.0 ppm Ca
+                instructions: 'Dosar com intervalo de pelo menos 30 a 60 minutos do componente KH.'
+            },
+            magnesium: {
+                name: 'Solução Magnésio Personalizada (Cloreto/Sulfato)',
+                formulaFactor: 12.0, // 10 mL / 100L = +1.2 ppm Mg
+                instructions: 'Corrija o magnésio junto ou antes do cálcio para manter o equilíbrio iônico.'
+            }
+        },
+        maintenanceSuggestedMlPer100L: 5
     }
 ]
+
+export const BALLING_BRANDS: BallingBrand[] = DEFAULT_BALLING_BRANDS
+
+export const BALLING_CUSTOM_STORAGE_KEY = 'bamba_aqua_balling_custom_brands_v1'
+
+export function getStoredBallingBrands(): BallingBrand[] {
+    try {
+        const raw = localStorage.getItem(BALLING_CUSTOM_STORAGE_KEY)
+        if (raw) {
+            const parsed = JSON.parse(raw) as BallingBrand[]
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                const map = new Map<string, BallingBrand>()
+                DEFAULT_BALLING_BRANDS.forEach((b) => map.set(b.id, b))
+                parsed.forEach((b) => map.set(b.id, b))
+                return Array.from(map.values())
+            }
+        }
+    } catch (err) {
+        console.warn('Erro ao carregar fórmulas salvas do Balling:', err)
+    }
+    return DEFAULT_BALLING_BRANDS
+}
+
+export function saveBallingBrandConfig(brand: BallingBrand): BallingBrand[] {
+    const list = getStoredBallingBrands()
+    const index = list.findIndex((b) => b.id === brand.id)
+    let nextList: BallingBrand[]
+    if (index >= 0) {
+        nextList = [...list]
+        nextList[index] = brand
+    } else {
+        nextList = [...list, brand]
+    }
+    try {
+        localStorage.setItem(BALLING_CUSTOM_STORAGE_KEY, JSON.stringify(nextList))
+    } catch (err) {
+        console.error('Erro ao salvar fórmula personalizada do Balling:', err)
+    }
+    return nextList
+}
+
+export function resetBallingBrandConfig(brandId: string): BallingBrand[] {
+    const defaultBrand = DEFAULT_BALLING_BRANDS.find((b) => b.id === brandId)
+    if (!defaultBrand) return getStoredBallingBrands()
+    return saveBallingBrandConfig(defaultBrand)
+}
+
+export function resetAllBallingBrands(): BallingBrand[] {
+    try {
+        localStorage.removeItem(BALLING_CUSTOM_STORAGE_KEY)
+    } catch {}
+    return DEFAULT_BALLING_BRANDS
+}
 
 // Parâmetros de segurança e limites máximos diários para proteger corais SPS/LPS sensíveis
 export const CORAL_SAFETY_LIMITS = {
@@ -237,9 +313,13 @@ export function calculateBallingDosage(
         kh?: number
         calcium?: number
         magnesium?: number
-    } = DEFAULT_REEF_TARGETS
+    } = DEFAULT_REEF_TARGETS,
+    customBrandsList?: BallingBrand[]
 ): BallingCalculationResult | null {
-    const brand = BALLING_BRANDS.find((b) => b.id === brandId) || BALLING_BRANDS[0]
+    const availableBrands = customBrandsList && customBrandsList.length > 0
+        ? customBrandsList
+        : getStoredBallingBrands()
+    const brand = availableBrands.find((b) => b.id === brandId) || availableBrands[0]
     const effectiveVolume = Math.max(1, volumeLiters)
 
     const targetKh = targets.kh ?? DEFAULT_REEF_TARGETS.kh

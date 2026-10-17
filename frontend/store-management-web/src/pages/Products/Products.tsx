@@ -215,7 +215,7 @@ function Products() {
                                 }`}
                             >
                                 <Package className="h-3.5 w-3.5 text-slate-500" />
-                                <span>Produtos Secos ({productCount})</span>
+                                <span>Produtos ({productCount})</span>
                             </button>
                         </div>
 

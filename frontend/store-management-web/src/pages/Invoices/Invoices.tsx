@@ -226,7 +226,7 @@ export default function Invoices() {
                                 Notas Fiscais de Entrada
                             </h1>
                             <p className="text-sm text-slate-500">
-                                Arquivo digital seguro de XMLs e PDFs de fornecedores para conferência e fiscalizações (SEFAZ / IBAMA).
+                                Arquivo digital seguro de XMLs e PDFs de fornecedores para conferência e fiscalizações.
                             </p>
                         </div>
                     </div>

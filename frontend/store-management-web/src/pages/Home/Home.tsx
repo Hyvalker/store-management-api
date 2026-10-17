@@ -192,7 +192,7 @@ function Home() {
                             }`}
                         >
                             <Package className="h-3.5 w-3.5 text-slate-500" />
-                            <span>Produtos Secos ({productCount})</span>
+                            <span>Produtos ({productCount})</span>
                         </button>
                     </div>
                 </div>
@@ -240,7 +240,7 @@ function Home() {
                                         Nenhum item encontrado para &quot;{searchTerm}&quot;
                                         {typeFilter !== 'ALL' && (
                                             <span className="font-semibold text-slate-700">
-                                                {' '}em {typeFilter === 'LIVING' ? 'Seres Vivos' : 'Produtos Secos'}
+                                                {' '}em {typeFilter === 'LIVING' ? 'Seres Vivos' : 'Produtos'}
                                             </span>
                                         )}
                                     </p>
@@ -424,7 +424,7 @@ function Home() {
                                 }`}
                             >
                                 <Package className="h-3.5 w-3.5 text-slate-500" />
-                                <span>Produtos Secos ({productCount})</span>
+                                <span>Produtos ({productCount})</span>
                             </button>
                         </div>
 
@@ -607,7 +607,7 @@ function Home() {
                                         <strong className="text-slate-900 font-bold">{totalItems}</strong> produtos
                                         {typeFilter !== 'ALL' && (
                                             <span className="text-slate-500 font-normal">
-                                                {' '}({typeFilter === 'LIVING' ? 'Seres Vivos' : 'Produtos Secos'})
+                                                {' '}({typeFilter === 'LIVING' ? 'Seres Vivos' : 'Produtos'})
                                             </span>
                                         )}
                                     </span>

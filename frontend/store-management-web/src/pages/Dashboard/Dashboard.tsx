@@ -687,7 +687,7 @@ function Dashboard() {
             if (eligibleRankings.length === 0) {
                 alert(
                     `Nenhum item do tipo "${
-                        dilutionCategory === 'LIVING' ? 'Ser-vivo' : 'Produto/Seco'
+                        dilutionCategory === 'LIVING' ? 'Ser-vivo' : 'Produto'
                     }" encontrado no ranking de vendas para o período selecionado.`
                 )
                 return
@@ -1304,7 +1304,7 @@ function Dashboard() {
                                         <div
                                             style={{width: `${categoryBreakdown.productPercent}%`}}
                                             className="bg-emerald-500 transition-all duration-500"
-                                            title={`Produtos Secos: ${categoryBreakdown.productPercent.toFixed(1)}%`}
+                                            title={`Produtos: ${categoryBreakdown.productPercent.toFixed(1)}%`}
                                         />
                                     </div>
 
@@ -1326,7 +1326,7 @@ function Dashboard() {
                                         <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
                                             <div className="flex items-center gap-1.5 text-emerald-900 font-bold text-[11px] mb-1">
                                                 <Package className="h-3.5 w-3.5 text-emerald-600" />
-                                                <span>Produtos Secos</span>
+                                                <span>Produtos</span>
                                             </div>
                                             <p className="text-sm font-black text-emerald-950 font-mono">
                                                 R$ {categoryBreakdown.productRevenue.toFixed(2)}
@@ -1654,7 +1654,7 @@ function Dashboard() {
                                         <div className="flex items-center justify-between text-xs">
                                             <div className="flex items-center gap-2">
                                                 <div className="w-3 h-3 rounded-full bg-emerald-500" />
-                                                <span className="font-bold text-slate-800">Produtos Secos & Insumos</span>
+                                                <span className="font-bold text-slate-800">Produtos & Insumos</span>
                                             </div>
                                             <span className="font-mono font-black text-emerald-700">
                                                 {categoryDistribution.productPercent.toFixed(1)}%
@@ -1937,7 +1937,7 @@ function Dashboard() {
                             >
                                 <option value="ALL">Todas Categorias</option>
                                 <option value="LIVING">Seres Vivos (Peixes & Corais)</option>
-                                <option value="PRODUCT">Produtos Secos & Equipamentos</option>
+                                <option value="PRODUCT">Produtos & Equipamentos</option>
                             </select>
 
                             {/* Settings Info Badge */}
@@ -2526,8 +2526,8 @@ function Dashboard() {
                                     onChange={(e) => setDilutionCategory(e.target.value as 'ALL' | 'PRODUCT' | 'LIVING')}
                                     className="w-full px-3 py-2 bg-slate-800/80 border border-slate-700 rounded-lg text-xs text-white focus:border-sky-400 focus:outline-hidden"
                                 >
-                                    <option value="ALL">Todos os Produtos (Secos e Seres Vivos)</option>
-                                    <option value="PRODUCT">Apenas Produtos Secos (Equipamentos/Rações)</option>
+                                    <option value="ALL">Todos os Produtos e Seres Vivos</option>
+                                    <option value="PRODUCT">Apenas Produtos (Equipamentos/Rações)</option>
                                     <option value="LIVING">Apenas Seres Vivos (Peixes/Corais)</option>
                                 </select>
                             </div>
