@@ -28,7 +28,8 @@ import {
     Eye,
     RefreshCw,
     X,
-    AlertTriangle
+    AlertTriangle,
+    FlaskConical
 } from 'lucide-react'
 import {getUser} from '../../services/userService'
 import {getCurrentUser} from '../../services/authService'
@@ -65,6 +66,7 @@ import type {OrderResponse} from '../../types/order'
 import {useToast} from '../../contexts/ToastContext'
 import {ParameterBadge} from '../../components/aquarium/ParameterBadge'
 import {ParameterTestSummaryAlert} from '../../components/aquarium/ParameterTestSummaryAlert'
+import {BallingCalculatorModal} from '../../components/aquarium/BallingCalculatorModal'
 import {
     evaluateParameter,
     getWaterParameterRules,
@@ -121,6 +123,7 @@ function CustomerDetail() {
     const [testClientReport, setTestClientReport] = useState('')
     const [testDiagnosisNotes, setTestDiagnosisNotes] = useState('')
     const [submittingTest, setSubmittingTest] = useState(false)
+    const [ballingModalTest, setBallingModalTest] = useState<WaterParameterTest | null>(null)
 
     // General Aquarium Note Modal State
     const [isNoteModalOpen, setIsNoteModalOpen] = useState(false)
@@ -463,6 +466,34 @@ function CustomerDetail() {
         } catch {
             notify('Erro ao excluir medição.', true)
         }
+    }
+
+    async function handleSaveBallingDiagnosis(prescriptionText: string) {
+        if (!ballingModalTest || !selectedAquarium) return
+        const currentNotes = ballingModalTest.diagnosisNotes ? `${ballingModalTest.diagnosisNotes}\n\n` : ''
+        const updatedNotes = `${currentNotes}${prescriptionText}`
+
+        const payload: CreateWaterParameterTestRequest = {
+            aquariumId: selectedAquarium.id,
+            testDate: ballingModalTest.testDate ? `${ballingModalTest.testDate}:00` : undefined,
+            ph: ballingModalTest.ph,
+            ammonia: ballingModalTest.ammonia,
+            nitrite: ballingModalTest.nitrite,
+            nitrate: ballingModalTest.nitrate,
+            phosphate: ballingModalTest.phosphate,
+            kh: ballingModalTest.kh,
+            gh: ballingModalTest.gh,
+            salinity: ballingModalTest.salinity,
+            calcium: ballingModalTest.calcium,
+            magnesium: ballingModalTest.magnesium,
+            temperature: ballingModalTest.temperature,
+            silicate: ballingModalTest.silicate,
+            clientReport: ballingModalTest.clientReport,
+            diagnosisNotes: updatedNotes
+        }
+
+        const updated = await updateWaterTest(ballingModalTest.id, payload)
+        setTests((prev) => prev.map((t) => (t.id === updated.id ? updated : t)))
     }
 
     function renderInputFeedback(paramKey: WaterParameterKey, valueStr: string) {
@@ -1094,6 +1125,18 @@ function CustomerDetail() {
                                                     </div>
 
                                                     <div className="flex items-center gap-2">
+                                                        {(selectedAquarium.type === 'MARINE' || t.kh !== undefined || t.calcium !== undefined || t.magnesium !== undefined) && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setBallingModalTest(t)}
+                                                                className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors cursor-pointer"
+                                                                title="Calcular dosagem do Método Balling para este teste"
+                                                            >
+                                                                <FlaskConical className="h-3.5 w-3.5 text-sky-600" />
+                                                                <span>Calculadora Balling</span>
+                                                            </button>
+                                                        )}
+
                                                         <button
                                                             type="button"
                                                             onClick={() => copyReportToClipboard(t)}
@@ -2385,6 +2428,19 @@ function CustomerDetail() {
                     }
                 }}
             />
+
+            {/* Modal: Calculadora de Balling Automatizada */}
+            {ballingModalTest && selectedAquarium && customer && (
+                <BallingCalculatorModal
+                    isOpen={!!ballingModalTest}
+                    onClose={() => setBallingModalTest(null)}
+                    customerName={customer.name}
+                    aquariumName={selectedAquarium.name}
+                    aquariumVolumeLiters={selectedAquarium.volumeLiters || 100}
+                    test={ballingModalTest}
+                    onSaveDiagnosis={handleSaveBallingDiagnosis}
+                />
+            )}
         </div>
     )
 }

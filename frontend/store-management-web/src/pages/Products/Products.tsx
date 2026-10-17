@@ -107,21 +107,8 @@ function Products() {
                     </p>
                 </div>
 
-                {/* Tab Switcher & Loss Button */}
-                <div className="flex flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setLossInitialProduct(null)
-                            setIsLossModalOpen(true)
-                        }}
-                        className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer shadow-2xs"
-                    >
-                        <AlertTriangle className="h-4 w-4 text-rose-600" />
-                        <span>Registrar Baixa / Perda</span>
-                    </button>
-
-                    <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                {/* Tab Switcher */}
+                <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
                         <button
                             type="button"
                             onClick={() => switchTab('replenish')}
@@ -155,9 +142,20 @@ function Products() {
                                 </span>
                             </button>
                         )}
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setLossInitialProduct(null)
+                                setIsLossModalOpen(true)
+                            }}
+                            className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-600 hover:text-rose-700 hover:bg-rose-50"
+                        >
+                            <AlertTriangle className="h-4 w-4 text-rose-500" />
+                            <span>Registrar Baixa / Perda</span>
+                        </button>
                     </div>
                 </div>
-            </div>
 
             {/* Active Action Form */}
             <div>

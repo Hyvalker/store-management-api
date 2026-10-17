@@ -23,11 +23,14 @@ interface StockLossModalProps {
 }
 
 const QUICK_REASONS = [
-    'Mortalidade biológica / Quarentena',
-    'Aclimatização / Estresse pós-transporte',
-    'Avaria física ou embalagem danificada',
+    'Mortalidade biológica natural',
+    'Parâmetro da água (Amônia/Salinidade/pH)',
+    'Briga / Agressividade no aquário',
+    'Salto do aquário',
+    'Doença / Parasita (Íctio, Velvet, Fungo)',
+    'Falha de equipamento (Chiller/Bomba/Aquecedor)',
     'Vencimento de prazo de validade',
-    'Uso interno nos aquários/baterias da loja'
+    'Avaria física ou transporte'
 ]
 
 export default function StockLossModal({
@@ -43,6 +46,7 @@ export default function StockLossModal({
     const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
     const [searchTerm, setSearchTerm] = useState('')
     const [quantity, setQuantity] = useState<string>('1')
+    const [costPrice, setCostPrice] = useState<string>('')
     const [reason, setReason] = useState('')
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -52,10 +56,17 @@ export default function StockLossModal({
             setSelectedProduct(initialProduct)
             setSearchTerm('')
             setQuantity('1')
+            setCostPrice(initialProduct ? String(initialProduct.costPrice ?? '') : '')
             setReason('')
             setError(null)
         }
     }, [isOpen, initialProduct])
+
+    useEffect(() => {
+        if (selectedProduct) {
+            setCostPrice(String(selectedProduct.costPrice ?? ''))
+        }
+    }, [selectedProduct])
 
     if (!isOpen) return null
 
@@ -91,7 +102,8 @@ export default function StockLossModal({
             const updated = await createStockLoss({
                 productId: selectedProduct.id,
                 quantity: numericQty,
-                reason: reason.trim()
+                reason: reason.trim(),
+                costPrice: costPrice !== '' ? Number(costPrice) : undefined
             })
             toast.warning(
                 `Baixa de ${numericQty} un. de "${updated.name}" registrada no histórico de perdas.`,
@@ -225,35 +237,72 @@ export default function StockLossModal({
                         </div>
                     )}
 
-                    {/* Quantidade */}
+                    {/* Quantidade e Custo Unitário */}
                     {selectedProduct && (
                         <>
-                            <div>
-                                <div className="flex items-center justify-between mb-1">
-                                    <label className="text-xs font-semibold text-slate-700">
-                                        Quantidade Perdida / Baixada <span className="text-rose-500">*</span>
-                                    </label>
-                                    <span className="text-[11px] text-slate-500">
-                                        Máximo disponível: <strong>{maxQty} un.</strong>
-                                    </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="text-xs font-semibold text-slate-700">
+                                            Quantidade Baixada <span className="text-rose-500">*</span>
+                                        </label>
+                                        <span className="text-[11px] text-slate-500">
+                                            Estoque: <strong>{maxQty} un.</strong>
+                                        </span>
+                                    </div>
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        max={maxQty}
+                                        required
+                                        value={quantity}
+                                        onChange={(e) => setQuantity(e.target.value)}
+                                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:border-rose-500 font-mono"
+                                    />
                                 </div>
-                                <input
-                                    type="number"
-                                    min={1}
-                                    max={maxQty}
-                                    required
-                                    value={quantity}
-                                    onChange={(e) => setQuantity(e.target.value)}
-                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:border-rose-500"
-                                />
-                                {isAdmin && numericQty > 0 && numericQty <= maxQty && (
-                                    <p className="text-[11px] text-rose-600 font-medium mt-1">
-                                        Impacto estimado de custo: R${' '}
-                                        {(numericQty * Number(selectedProduct.costPrice || 0)).toFixed(2)} (Valor de venda:{' '}
-                                        R$ {(numericQty * Number(selectedProduct.salePrice || 0)).toFixed(2)})
-                                    </p>
-                                )}
+
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="text-xs font-semibold text-slate-700">
+                                            Custo Unitário da Perda
+                                        </label>
+                                        <span className="text-[10px] text-slate-400 font-medium">
+                                            (Editável)
+                                        </span>
+                                    </div>
+                                    <div className="relative">
+                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 font-mono">
+                                            R$
+                                        </span>
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            value={costPrice}
+                                            onChange={(e) => setCostPrice(e.target.value)}
+                                            placeholder="0,00"
+                                            className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:border-rose-500 font-mono"
+                                        />
+                                    </div>
+                                </div>
                             </div>
+
+                            {numericQty > 0 && numericQty <= maxQty && (
+                                <div className="p-3 bg-rose-50/70 border border-rose-200/80 rounded-xl text-xs space-y-1">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-slate-600 font-semibold">Prejuízo Real no Custo:</span>
+                                        <span className="font-mono font-black text-rose-700 text-sm">
+                                            R$ {(numericQty * Number(costPrice || selectedProduct.costPrice || 0)).toFixed(2)}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                                        <span>Valor Potencial de Venda Perdido:</span>
+                                        <span className="font-mono">
+                                            R$ {(numericQty * Number(selectedProduct.salePrice || 0)).toFixed(2)}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Motivo da Perda */}
                             <div className="space-y-2">

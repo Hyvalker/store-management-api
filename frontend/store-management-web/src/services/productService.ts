@@ -4,6 +4,7 @@ import type {
     CreateStockEntryRequest,
     CreateStockLossRequest,
     Product,
+    StockLossResponse,
     UpdateProductRequest
 } from '../types/product'
 
@@ -29,6 +30,11 @@ export async function createStockEntry(data: CreateStockEntryRequest): Promise<P
 
 export async function createStockLoss(data: CreateStockLossRequest): Promise<Product> {
     const response = await api.post<Product>('/products/stock-loss', data)
+    return response.data
+}
+
+export async function getStockLosses(): Promise<StockLossResponse[]> {
+    const response = await api.get<StockLossResponse[]>('/products/stock-loss')
     return response.data
 }
 

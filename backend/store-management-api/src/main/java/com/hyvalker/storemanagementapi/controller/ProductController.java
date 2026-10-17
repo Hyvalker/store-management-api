@@ -5,6 +5,7 @@ import com.hyvalker.storemanagementapi.dto.UpdateProductRequest;
 import com.hyvalker.storemanagementapi.dto.CreateStockEntryRequest;
 import com.hyvalker.storemanagementapi.dto.ProductResponseDTO;
 import com.hyvalker.storemanagementapi.dto.CreateStockLossRequest;
+import com.hyvalker.storemanagementapi.dto.StockLossResponseDTO;
 import com.hyvalker.storemanagementapi.exception.ApiError;
 import com.hyvalker.storemanagementapi.exception.ProductNotFoundException;
 import com.hyvalker.storemanagementapi.model.SubCategory;
@@ -63,6 +64,15 @@ public class ProductController {
         return ResponseEntity.ok(
                 productService.createStockLoss(request)
         );
+    }
+
+    @Operation(summary = "Lista todas as baixas / perdas de estoque registradas.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Perdas listadas com sucesso.")
+    })
+    @GetMapping("/stock-loss")
+    public List<StockLossResponseDTO> getStockLosses() {
+        return productService.getStockLosses();
     }
 
     @Operation(summary = "Lista todos os produtos cadastrados.")

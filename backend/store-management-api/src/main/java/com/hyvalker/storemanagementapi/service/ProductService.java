@@ -5,6 +5,7 @@ import com.hyvalker.storemanagementapi.dto.CreateProductRequest;
 import com.hyvalker.storemanagementapi.dto.UpdateProductRequest;
 import com.hyvalker.storemanagementapi.dto.ProductResponseDTO;
 import com.hyvalker.storemanagementapi.dto.CreateStockLossRequest;
+import com.hyvalker.storemanagementapi.dto.StockLossResponseDTO;
 import com.hyvalker.storemanagementapi.exception.InvalidProductException;
 import com.hyvalker.storemanagementapi.exception.ProductNotFoundException;
 import com.hyvalker.storemanagementapi.model.Product;
@@ -498,12 +499,25 @@ public class ProductService {
 
         Product savedProduct = productRepository.save(product);
 
-        stockMovementService.createLoss(
-                savedProduct,
-                request.getQuantity(),
-                request.getReason()
-        );
+        if (request.getCostPrice() != null) {
+            stockMovementService.createLoss(
+                    savedProduct,
+                    request.getQuantity(),
+                    request.getReason(),
+                    request.getCostPrice()
+            );
+        } else {
+            stockMovementService.createLoss(
+                    savedProduct,
+                    request.getQuantity(),
+                    request.getReason()
+            );
+        }
 
         return new ProductResponseDTO(savedProduct);
+    }
+
+    public List<StockLossResponseDTO> getStockLosses() {
+        return stockMovementService.getLosses();
     }
 }

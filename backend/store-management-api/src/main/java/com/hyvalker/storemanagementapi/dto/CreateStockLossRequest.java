@@ -24,4 +24,6 @@ public class CreateStockLossRequest {
     @NotBlank(message = "O motivo da perda deve ser informado.")
     private String reason;
 
+    @Schema(description = "Preço de custo unitário opcional no momento da perda. Se omitido, usa o custo atual cadastrado.", example = "45.00")
+    private java.math.BigDecimal costPrice;
 }

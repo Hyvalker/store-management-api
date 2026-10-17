@@ -51,6 +51,20 @@ export interface CreateStockLossRequest {
     productId: number
     quantity: number
     reason: string
+    costPrice?: number
+}
+
+export interface StockLossResponse {
+    id: number
+    productId: number
+    productName: string
+    quantity: number
+    unitCostPrice: number
+    totalCostPrice: number
+    unitSalePrice: number
+    totalSalePrice: number
+    reason: string
+    createdAt: string
 }
 
 export interface UpdateProductRequest {

@@ -6,8 +6,11 @@ import org.springframework.data.jpa.repository.Query;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public interface StockMovementRepository extends JpaRepository<StockMovement, Long> {
+
+    List<StockMovement> findByTypeOrderByCreatedAtDesc(com.hyvalker.storemanagementapi.model.StockMovementType type);
 
     @Query("""
                         SELECT COALESCE(

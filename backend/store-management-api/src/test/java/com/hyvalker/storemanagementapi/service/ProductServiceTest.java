@@ -21,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.security.access.AccessDeniedException;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -202,6 +203,52 @@ class ProductServiceTest {
 
         assertThat(response.getQuantity()).isEqualTo(8); // 10 - 2
         verify(stockMovementService).createLoss(product, 2, "Doença");
+    }
+
+    @Test
+    @DisplayName("Deve registrar perda de estoque com custo customizado com sucesso")
+    void shouldRegisterStockLossWithCustomCostPriceSuccessfully() {
+        Product product = new Product();
+        product.setId(20L);
+        product.setName("Coral Frogspawn");
+        product.setQuantity(5);
+        product.setActive(true);
+        product.setCostPrice(BigDecimal.valueOf(100));
+
+        CreateStockLossRequest request = new CreateStockLossRequest();
+        request.setProductId(20L);
+        request.setQuantity(1);
+        request.setReason("Parâmetro da Água");
+        request.setCostPrice(BigDecimal.valueOf(80));
+
+        when(productRepository.findById(20L)).thenReturn(Optional.of(product));
+        when(productRepository.save(product)).thenReturn(product);
+
+        ProductResponseDTO response = productService.createStockLoss(request);
+
+        assertThat(response.getQuantity()).isEqualTo(4);
+        verify(stockMovementService).createLoss(product, 1, "Parâmetro da Água", BigDecimal.valueOf(80));
+    }
+
+    @Test
+    @DisplayName("Deve listar baixas de estoque registradas com sucesso")
+    void shouldListStockLossesSuccessfully() {
+        com.hyvalker.storemanagementapi.dto.StockLossResponseDTO lossDto = com.hyvalker.storemanagementapi.dto.StockLossResponseDTO.builder()
+                .id(1L)
+                .productId(20L)
+                .productName("Coral Frogspawn")
+                .quantity(1)
+                .unitCostPrice(BigDecimal.valueOf(80))
+                .totalCostPrice(BigDecimal.valueOf(80))
+                .reason("Parâmetro da Água")
+                .build();
+
+        when(stockMovementService.getLosses()).thenReturn(List.of(lossDto));
+
+        List<com.hyvalker.storemanagementapi.dto.StockLossResponseDTO> result = productService.getStockLosses();
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getProductName()).isEqualTo("Coral Frogspawn");
     }
 
     @Test

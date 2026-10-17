@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -59,17 +60,38 @@ public class StockMovementService {
             Integer quantity,
             String reason
     ) {
+        return createLoss(product, quantity, reason, null);
+    }
+
+    public StockMovement createLoss(
+            Product product,
+            Integer quantity,
+            String reason,
+            BigDecimal customCostPrice
+    ) {
         StockMovement movement = new StockMovement();
 
         movement.setProduct(product);
         movement.setQuantity(quantity);
         movement.setType(StockMovementType.LOSS);
-        movement.setCostPrice(product != null ? product.getCostPrice() : null);
+
+        BigDecimal effectiveCost = (customCostPrice != null && customCostPrice.compareTo(BigDecimal.ZERO) >= 0)
+                ? customCostPrice
+                : (product != null ? product.getCostPrice() : null);
+
+        movement.setCostPrice(effectiveCost);
         movement.setSalePrice(product != null ? product.getSalePrice() : null);
         movement.setProfitMargin(product != null ? product.getProfitMargin() : null);
         movement.setReason(reason);
         movement.setCreatedAt(LocalDateTime.now());
 
         return stockMovementRepository.save(movement);
+    }
+
+    public List<com.hyvalker.storemanagementapi.dto.StockLossResponseDTO> getLosses() {
+        return stockMovementRepository.findByTypeOrderByCreatedAtDesc(StockMovementType.LOSS)
+                .stream()
+                .map(com.hyvalker.storemanagementapi.dto.StockLossResponseDTO::fromEntity)
+                .toList();
     }
 }

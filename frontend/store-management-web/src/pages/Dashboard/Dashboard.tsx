@@ -26,18 +26,47 @@ import {
     Receipt,
     X,
     Flame,
-    Sliders
+    Sliders,
+    PieChart,
+    AlignLeft,
+    RotateCcw,
+    History,
+    Check,
+    Trash2,
+    ChevronDown,
+    ChevronUp
 } from 'lucide-react'
 import {getDashboardSummary, getTopProducts} from '../../services/dashboardService'
-import {createStockEntry, getProduct, getProducts} from '../../services/productService'
+import {createStockEntry, getProduct, getProducts, getStockLosses} from '../../services/productService'
 import {getOrders} from '../../services/orderService'
 import {getCurrentUser} from '../../services/authService'
 import {getStockAlertSettings, fetchStockAlertSettings, type StockAlertSettings} from '../../services/settingsService'
-import type {DashboardSummary, ProductSalesRanking, Product} from '../../types/product'
+import type {DashboardSummary, ProductSalesRanking, Product, StockLossResponse} from '../../types/product'
 import type {OrderResponse} from '../../types/order'
 import {matchesSearch} from '../../utils/searchUtils'
 import {useToast} from '../../contexts/ToastContext'
 import ReplenishmentForm from '../Products/ReplenishmentForm'
+
+export interface ActiveAmortizationProduct {
+    productId: number
+    productName: string
+    productType: 'LIVING' | 'PRODUCT'
+    originalPrice: number
+    appliedPrice: number
+    projectedSales: number
+}
+
+export interface ActiveAmortizationBatch {
+    id: string
+    description: string
+    totalTargetLoss: number
+    recoveryDays: number
+    startDate: string // YYYY-MM-DD
+    endDate: string // YYYY-MM-DD
+    status: 'ACTIVE' | 'EXPIRED' | 'REVERTED' | 'MAINTAINED'
+    products: ActiveAmortizationProduct[]
+    createdAt: string
+}
 
 interface DilutionItem {
     productId: number
@@ -270,13 +299,14 @@ function Dashboard() {
     // Ranking options
     const [topLimit, setTopLimit] = useState<number>(10)
     const [sortBy, setSortBy] = useState<'quantity' | 'revenue'>('quantity')
-    const [rankingViewMode, setRankingViewMode] = useState<'chart' | 'table'>('chart')
+    const [rankingViewMode, setRankingViewMode] = useState<'columns' | 'bars' | 'donut' | 'table'>('columns')
 
     // Data state
     const [summary, setSummary] = useState<DashboardSummary | null>(null)
     const [topProducts, setTopProducts] = useState<ProductSalesRanking[]>([])
     const [allProducts, setAllProducts] = useState<Product[]>([])
     const [allOrders, setAllOrders] = useState<OrderResponse[]>([])
+    const [registeredLosses, setRegisteredLosses] = useState<StockLossResponse[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [hoveredDay, setHoveredDay] = useState<{
@@ -297,6 +327,9 @@ function Dashboard() {
     const [replenishModalProduct, setReplenishModalProduct] = useState<Product | null>(null)
 
     // Loss Dilution Simulator state
+    const [lossInputMode, setLossInputMode] = useState<'registered' | 'manual'>('registered')
+    const [selectedLossIds, setSelectedLossIds] = useState<number[]>([])
+    const [lossSearchTerm, setLossSearchTerm] = useState('')
     const [lossDescription, setLossDescription] = useState('')
     const [lossAmount, setLossAmount] = useState('')
     const [recoveryDays, setRecoveryDays] = useState('30')
@@ -308,6 +341,16 @@ function Dashboard() {
     const [applyingChanges, setApplyingChanges] = useState(false)
     const [applySuccessMessage, setApplySuccessMessage] = useState<string | null>(null)
 
+    // Active Amortization Batches
+    const [activeBatches, setActiveBatches] = useState<ActiveAmortizationBatch[]>(() => {
+        try {
+            return JSON.parse(localStorage.getItem('bamba_active_amortizations') || '[]')
+        } catch {
+            return []
+        }
+    })
+    const [expandedBatchIds, setExpandedBatchIds] = useState<string[]>([])
+
     // Primary Data Loader
     const fetchData = useCallback(async () => {
         setLoading(true)
@@ -317,17 +360,19 @@ function Dashboard() {
             const fromIso = `${startDate}T00:00:00`
             const toIso = `${endDate}T23:59:59`
 
-            const [summaryData, rankingData, productsData, ordersData] = await Promise.all([
+            const [summaryData, rankingData, productsData, ordersData, lossesData] = await Promise.all([
                 getDashboardSummary(fromIso, toIso).catch(() => null),
                 getTopProducts(fromIso, toIso, topLimit, sortBy).catch(() => []),
                 getProducts().catch(() => []),
-                getOrders({ from: fromIso, to: toIso }).catch(() => [])
+                getOrders({ from: fromIso, to: toIso }).catch(() => []),
+                getStockLosses().catch(() => [])
             ])
 
             setSummary(summaryData)
             setTopProducts(rankingData)
             setAllProducts(productsData)
             setAllOrders(ordersData)
+            setRegisteredLosses(lossesData)
             setStockAlertSettings(getStockAlertSettings())
         } catch {
             setError('Não foi possível carregar as métricas do painel.')
@@ -725,8 +770,11 @@ function Dashboard() {
         setApplyingChanges(true)
         setApplySuccessMessage(null)
         try {
+            const batchProducts: ActiveAmortizationProduct[] = []
+
             for (const item of activeItems) {
                 const product = await getProduct(item.productId)
+                const originalSale = Number(product.salePrice)
                 const newSale = item.newPrice
 
                 await createStockEntry({
@@ -735,14 +783,45 @@ function Dashboard() {
                     costPrice: Number(product.costPrice),
                     salePrice: newSale,
                 })
+
+                batchProducts.push({
+                    productId: item.productId,
+                    productName: item.productName,
+                    productType: item.productType,
+                    originalPrice: originalSale,
+                    appliedPrice: newSale,
+                    projectedSales: item.projectedSales
+                })
             }
 
-            const msg = `Preços atualizados com sucesso no catálogo! A perda foi diluída proporcionalmente em ${activeItems.length} produtos.`
+            const todayStr = new Date().toISOString().split('T')[0]
+            const endObj = new Date()
+            endObj.setDate(endObj.getDate() + Number(recoveryDays || 30))
+            const endStr = endObj.toISOString().split('T')[0]
+
+            const newBatch: ActiveAmortizationBatch = {
+                id: `batch_${Date.now()}`,
+                description: lossDescription.trim() || 'Amortização de Perdas',
+                totalTargetLoss: Number(lossAmount),
+                recoveryDays: Number(recoveryDays || 30),
+                startDate: todayStr,
+                endDate: endStr,
+                status: 'ACTIVE',
+                products: batchProducts,
+                createdAt: new Date().toISOString()
+            }
+
+            const updatedBatches = [newBatch, ...activeBatches]
+            setActiveBatches(updatedBatches)
+            localStorage.setItem('bamba_active_amortizations', JSON.stringify(updatedBatches))
+
+            const msg = `Preços atualizados com sucesso no catálogo! A perda foi diluída proporcionalmente em ${activeItems.length} produtos e o lote de amortização foi iniciado.`
             setApplySuccessMessage(msg)
             toast.success(msg, 'Preços Atualizados')
             setSimulationResults(null)
             setLossAmount('')
             setLossDescription('')
+            setSelectedLossIds([])
             fetchData()
         } catch (err) {
             console.error(err)
@@ -751,6 +830,166 @@ function Dashboard() {
             setApplyingChanges(false)
         }
     }
+
+    async function handleRevertBatch(batch: ActiveAmortizationBatch) {
+        const confirmed = window.confirm(
+            `Deseja realmente reverter os preços dos ${batch.products.length} produtos do lote "${batch.description}" para os valores originais?`
+        )
+        if (!confirmed) return
+
+        setApplyingChanges(true)
+        try {
+            for (const item of batch.products) {
+                const product = await getProduct(item.productId)
+                await createStockEntry({
+                    productId: item.productId,
+                    quantity: 0,
+                    costPrice: Number(product.costPrice),
+                    salePrice: item.originalPrice
+                })
+            }
+
+            const updated = activeBatches.map((b) =>
+                b.id === batch.id ? {...b, status: 'REVERTED' as const} : b
+            )
+            setActiveBatches(updated)
+            localStorage.setItem('bamba_active_amortizations', JSON.stringify(updated))
+            toast.success(`Preços do lote "${batch.description}" revertidos com sucesso!`, 'Preços Revertidos')
+            fetchData()
+        } catch {
+            toast.error('Erro ao reverter alguns produtos.', 'Erro na Reversão')
+        } finally {
+            setApplyingChanges(false)
+        }
+    }
+
+    function handleMaintainBatch(batch: ActiveAmortizationBatch) {
+        const updated = activeBatches.map((b) =>
+            b.id === batch.id ? {...b, status: 'MAINTAINED' as const} : b
+        )
+        setActiveBatches(updated)
+        localStorage.setItem('bamba_active_amortizations', JSON.stringify(updated))
+        toast.success(`Novos preços mantidos como padrão definitivo para o lote "${batch.description}".`, 'Preços Mantidos')
+    }
+
+    function handleDeleteBatchRecord(batchId: string) {
+        const confirmed = window.confirm('Deseja remover este registro do histórico de amortizações?')
+        if (!confirmed) return
+        const updated = activeBatches.filter((b) => b.id !== batchId)
+        setActiveBatches(updated)
+        localStorage.setItem('bamba_active_amortizations', JSON.stringify(updated))
+        toast.success('Registro de amortização removido do histórico.', 'Histórico Atualizado')
+    }
+
+    function getBatchProgress(batch: ActiveAmortizationBatch) {
+        const start = new Date(batch.startDate).getTime()
+        const now = new Date().getTime()
+        const elapsedDays = Math.max(0, Math.floor((now - start) / (1000 * 60 * 60 * 24)))
+        const remainingDays = Math.max(0, batch.recoveryDays - elapsedDays)
+        const isExpired = elapsedDays >= batch.recoveryDays
+        const progressPercent = Math.min(100, Math.round((elapsedDays / batch.recoveryDays) * 100))
+
+        return {
+            elapsedDays,
+            remainingDays,
+            isExpired,
+            progressPercent
+        }
+    }
+
+    function handleToggleRegisteredLoss(loss: StockLossResponse) {
+        let nextIds: number[]
+        if (selectedLossIds.includes(loss.id)) {
+            nextIds = selectedLossIds.filter((id) => id !== loss.id)
+        } else {
+            nextIds = [...selectedLossIds, loss.id]
+        }
+        setSelectedLossIds(nextIds)
+
+        const selectedLosses = registeredLosses.filter((l) => nextIds.includes(l.id))
+        const totalCost = selectedLosses.reduce(
+            (acc, l) => acc + (Number(l.totalCostPrice) || (Number(l.unitCostPrice) * (l.quantity || 1))),
+            0
+        )
+        setLossAmount(totalCost > 0 ? totalCost.toFixed(2) : '')
+
+        const descriptions = selectedLosses
+            .map((l) => `${l.productName} (${l.quantity}x - ${l.reason || 'Baixa'})`)
+            .join('; ')
+        setLossDescription(descriptions)
+    }
+
+    const filteredRegisteredLosses = useMemo(() => {
+        if (!registeredLosses || registeredLosses.length === 0) return []
+        if (!lossSearchTerm.trim()) return registeredLosses
+        return registeredLosses.filter(
+            (l) =>
+                matchesSearch(l.productName, lossSearchTerm) ||
+                (l.reason && matchesSearch(l.reason, lossSearchTerm))
+        )
+    }, [registeredLosses, lossSearchTerm])
+
+    const categoryDistribution = useMemo(() => {
+        let livingRev = 0
+        let livingQty = 0
+        let productRev = 0
+        let productQty = 0
+
+        allOrders.forEach((o) => {
+            if (o.status !== 'CANCELED' && o.items) {
+                o.items.forEach((item) => {
+                    const prod = allProducts.find((p) => p.id === item.productId)
+                    const rev = Number(item.subtotal || item.unitPrice * item.quantity)
+                    if (prod?.type === 'LIVING') {
+                        livingRev += rev
+                        livingQty += item.quantity
+                    } else {
+                        productRev += rev
+                        productQty += item.quantity
+                    }
+                })
+            }
+        })
+
+        const totalRev = livingRev + productRev
+        const livingPercent = totalRev > 0 ? (livingRev / totalRev) * 100 : 50
+        const productPercent = totalRev > 0 ? (productRev / totalRev) * 100 : 50
+
+        return {
+            livingRev,
+            livingQty,
+            productRev,
+            productQty,
+            totalRev,
+            livingPercent,
+            productPercent
+        }
+    }, [allOrders, allProducts])
+
+    const lossStats = useMemo(() => {
+        const cost = summary?.lossCost ?? 0
+        const salesVal = summary?.lossSalesValue ?? 0
+        const count = registeredLosses.length
+
+        const reasonsMap: Record<string, { count: number; totalCost: number }> = {}
+        registeredLosses.forEach((l) => {
+            const r = l.reason || 'Não informado'
+            if (!reasonsMap[r]) reasonsMap[r] = { count: 0, totalCost: 0 }
+            reasonsMap[r].count += l.quantity || 1
+            reasonsMap[r].totalCost += Number(l.totalCostPrice) || (Number(l.unitCostPrice) * (l.quantity || 1))
+        })
+
+        return {
+            cost,
+            salesVal,
+            count,
+            reasonsList: Object.entries(reasonsMap).sort((a, b) => b[1].totalCost - a[1].totalCost)
+        }
+    }, [summary, registeredLosses])
+
+    const expiredBatchesCount = useMemo(() => {
+        return activeBatches.filter((b) => b.status === 'ACTIVE' && getBatchProgress(b).isExpired).length
+    }, [activeBatches])
 
     return (
         <div className="space-y-6 max-w-7xl mx-auto pb-16">
@@ -820,6 +1059,21 @@ function Dashboard() {
                 >
                     <Calculator className="h-4 w-4" />
                     <span>Amortizador de Perdas</span>
+                    {expiredBatchesCount > 0 ? (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-400 text-amber-950 animate-pulse">
+                            {expiredBatchesCount} a revisar
+                        </span>
+                    ) : activeBatches.length > 0 ? (
+                        <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                                activeTab === 'loss-dilution'
+                                    ? 'bg-indigo-500 text-white'
+                                    : 'bg-slate-100 text-slate-700'
+                            }`}
+                        >
+                            {activeBatches.filter((b) => b.status === 'ACTIVE').length}
+                        </span>
+                    ) : null}
                 </button>
             </div>
 
@@ -846,8 +1100,8 @@ function Dashboard() {
                         title="Período Financeiro"
                     />
 
-                    {/* 4 Financial KPI Cards */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {/* 5 Financial & Operational KPI Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
                         {/* 1. Faturamento */}
                         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
                             <div className="flex items-center justify-between text-slate-500 mb-2">
@@ -893,7 +1147,7 @@ function Dashboard() {
                         {/* 4. Contas a Receber (Pendentes) */}
                         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
                             <div className="flex items-center justify-between text-slate-500 mb-2">
-                                <span className="text-xs font-medium">Contas a Receber (Pendentes)</span>
+                                <span className="text-xs font-medium">Contas a Receber</span>
                                 <Clock className="h-4 w-4 text-amber-600" />
                             </div>
                             <p className="text-2xl font-black text-amber-700">
@@ -901,6 +1155,20 @@ function Dashboard() {
                             </p>
                             <p className="text-[11px] text-slate-400 mt-1">
                                 {pendingOrders.length} pedido(s) aguardando quitação
+                            </p>
+                        </div>
+
+                        {/* 5. Baixas & Perdas no Período */}
+                        <div className="bg-white p-5 rounded-2xl border border-rose-200/80 shadow-xs bg-gradient-to-br from-white via-white to-rose-50/20">
+                            <div className="flex items-center justify-between text-slate-500 mb-2">
+                                <span className="text-xs font-bold text-rose-800">Baixas & Perdas</span>
+                                <AlertTriangle className="h-4 w-4 text-rose-600" />
+                            </div>
+                            <p className="text-2xl font-black text-rose-700">
+                                R$ {lossStats.cost.toFixed(2)}
+                            </p>
+                            <p className="text-[11px] text-slate-500 mt-1">
+                                Venda perdida: R$ {lossStats.salesVal.toFixed(2)} ({lossStats.count} baixas)
                             </p>
                         </div>
                     </div>
@@ -1123,19 +1391,46 @@ function Dashboard() {
 
                             {/* View & Sort Controls */}
                             <div className="flex flex-wrap items-center gap-2">
-                                {/* Chart vs Table Toggle */}
+                                {/* 4 View Modes */}
                                 <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
                                     <button
                                         type="button"
-                                        onClick={() => setRankingViewMode('chart')}
+                                        onClick={() => setRankingViewMode('columns')}
                                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                            rankingViewMode === 'chart'
+                                            rankingViewMode === 'columns'
                                                 ? 'bg-white text-sky-700 shadow-xs'
                                                 : 'text-slate-600 hover:text-slate-900'
                                         }`}
+                                        title="Gráfico Executivo de Colunas Verticais"
                                     >
                                         <BarChart3 className="h-3.5 w-3.5" />
-                                        <span>Gráfico</span>
+                                        <span>Colunas BI</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setRankingViewMode('bars')}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                            rankingViewMode === 'bars'
+                                                ? 'bg-white text-sky-700 shadow-xs'
+                                                : 'text-slate-600 hover:text-slate-900'
+                                        }`}
+                                        title="Gráfico em Barras Horizontais"
+                                    >
+                                        <AlignLeft className="h-3.5 w-3.5" />
+                                        <span>Barras</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setRankingViewMode('donut')}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                            rankingViewMode === 'donut'
+                                                ? 'bg-white text-sky-700 shadow-xs'
+                                                : 'text-slate-600 hover:text-slate-900'
+                                        }`}
+                                        title="Distribuição Categórica Donut"
+                                    >
+                                        <PieChart className="h-3.5 w-3.5" />
+                                        <span>Donut</span>
                                     </button>
                                     <button
                                         type="button"
@@ -1145,6 +1440,7 @@ function Dashboard() {
                                                 ? 'bg-white text-sky-700 shadow-xs'
                                                 : 'text-slate-600 hover:text-slate-900'
                                         }`}
+                                        title="Tabela Analítica"
                                     >
                                         <Table className="h-3.5 w-3.5" />
                                         <span>Tabela</span>
@@ -1200,7 +1496,178 @@ function Dashboard() {
                             <div className="py-12 text-center text-xs text-slate-400">
                                 Nenhuma venda registrada no período selecionado.
                             </div>
-                        ) : rankingViewMode === 'chart' ? (
+                        ) : rankingViewMode === 'columns' ? (
+                            /* Gráfico Executivo de Colunas Verticais (BI Style) */
+                            <div className="space-y-4">
+                                <div className="h-64 flex items-end justify-between gap-2 sm:gap-4 pt-8 pb-2 px-2 border-b border-slate-200 relative bg-gradient-to-b from-slate-50/50 to-white rounded-xl">
+                                    {/* Background Grid Lines */}
+                                    <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-20 px-2 py-3">
+                                        <div className="border-b border-slate-400 border-dashed w-full" />
+                                        <div className="border-b border-slate-400 border-dashed w-full" />
+                                        <div className="border-b border-slate-400 border-dashed w-full" />
+                                        <div className="border-b border-slate-400 border-dashed w-full" />
+                                    </div>
+
+                                    {topProducts.slice(0, topLimit).map((p, index) => {
+                                        const val = sortBy === 'quantity' ? p.quantitySold : Number(p.revenue)
+                                        const heightPercent = Math.min(100, Math.max(12, (val / maxRankingVal) * 100))
+                                        const avgPrice = p.quantitySold > 0 ? (Number(p.revenue) / p.quantitySold).toFixed(2) : '0.00'
+
+                                        return (
+                                            <div
+                                                key={p.productId}
+                                                className="flex-1 flex flex-col items-center h-full justify-end group relative z-10"
+                                            >
+                                                {/* Floating Value on top */}
+                                                <div className="mb-1 text-center">
+                                                    <span className="text-[10px] font-black font-mono text-slate-800 block truncate group-hover:scale-110 transition-transform">
+                                                        {sortBy === 'quantity' ? `${p.quantitySold}` : `R$${Math.round(Number(p.revenue))}`}
+                                                    </span>
+                                                </div>
+
+                                                {/* The Column Bar */}
+                                                <div
+                                                    style={{height: `${heightPercent}%`}}
+                                                    className={`w-full max-w-[48px] rounded-t-xl transition-all duration-500 shadow-xs relative group-hover:brightness-110 ${
+                                                        index === 0
+                                                            ? 'bg-gradient-to-t from-amber-500 to-amber-300 ring-2 ring-amber-400/40'
+                                                            : index === 1
+                                                            ? 'bg-gradient-to-t from-slate-500 to-slate-300'
+                                                            : index === 2
+                                                            ? 'bg-gradient-to-t from-amber-700 to-amber-500'
+                                                            : sortBy === 'quantity'
+                                                            ? 'bg-gradient-to-t from-sky-600 to-indigo-500'
+                                                            : 'bg-gradient-to-t from-emerald-600 to-teal-400'
+                                                    }`}
+                                                >
+                                                    {/* Medal/Rank badge */}
+                                                    <div className="absolute -top-2 left-1/2 -translate-x-1/2 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-slate-900 text-white shadow-xs">
+                                                        #{index + 1}
+                                                    </div>
+                                                </div>
+
+                                                {/* Hover Tooltip Popup */}
+                                                <div className="absolute bottom-full mb-8 hidden group-hover:flex flex-col items-center z-30 pointer-events-none">
+                                                    <div className="bg-slate-950 text-white text-[11px] p-2.5 rounded-xl shadow-xl space-y-1 whitespace-nowrap min-w-[140px]">
+                                                        <p className="font-bold text-sky-400 truncate max-w-[200px]">
+                                                            {p.productName}
+                                                        </p>
+                                                        <div className="flex justify-between text-slate-300 text-[10px]">
+                                                            <span>Vendas:</span>
+                                                            <strong className="text-white font-mono">{p.quantitySold} un.</strong>
+                                                        </div>
+                                                        <div className="flex justify-between text-slate-300 text-[10px]">
+                                                            <span>Faturamento:</span>
+                                                            <strong className="text-emerald-400 font-mono">R$ {Number(p.revenue).toFixed(2)}</strong>
+                                                        </div>
+                                                        <div className="flex justify-between text-slate-300 text-[10px]">
+                                                            <span>Preço Médio:</span>
+                                                            <span className="font-mono">R$ {avgPrice}</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Label below bar */}
+                                                <div className="mt-2 text-center w-full px-0.5">
+                                                    <span
+                                                        title={p.productName}
+                                                        className="block text-[11px] font-semibold text-slate-700 truncate max-w-full"
+                                                    >
+                                                        {p.productName.split(' ')[0]} {p.productName.split(' ')[1] || ''}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+                        ) : rankingViewMode === 'donut' ? (
+                            /* Gráfico Donut de Distribuição Categórica */
+                            <div className="p-6 bg-slate-50/60 rounded-2xl border border-slate-100 flex flex-col md:flex-row items-center justify-around gap-8">
+                                <div className="relative flex items-center justify-center">
+                                    <svg className="w-52 h-52 transform -rotate-90" viewBox="0 0 100 100">
+                                        {/* Background Circle */}
+                                        <circle
+                                            cx="50"
+                                            cy="50"
+                                            r="40"
+                                            stroke="#f1f5f9"
+                                            strokeWidth="14"
+                                            fill="transparent"
+                                        />
+                                        {/* Living Segment */}
+                                        <circle
+                                            cx="50"
+                                            cy="50"
+                                            r="40"
+                                            stroke="#4f46e5"
+                                            strokeWidth="14"
+                                            fill="transparent"
+                                            strokeDasharray={`${categoryDistribution.livingPercent * 2.513} 251.3`}
+                                            strokeDashoffset="0"
+                                            strokeLinecap="round"
+                                            className="transition-all duration-700"
+                                        />
+                                        {/* Products Segment */}
+                                        <circle
+                                            cx="50"
+                                            cy="50"
+                                            r="40"
+                                            stroke="#10b981"
+                                            strokeWidth="14"
+                                            fill="transparent"
+                                            strokeDasharray={`${categoryDistribution.productPercent * 2.513} 251.3`}
+                                            strokeDashoffset={`-${categoryDistribution.livingPercent * 2.513}`}
+                                            strokeLinecap="round"
+                                            className="transition-all duration-700"
+                                        />
+                                    </svg>
+                                    <div className="absolute flex flex-col items-center justify-center text-center">
+                                        <span className="text-[10px] uppercase font-bold text-slate-400">Total Faturado</span>
+                                        <span className="text-base font-black text-slate-900 font-mono">
+                                            R$ {categoryDistribution.totalRev.toFixed(2)}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-4 max-w-sm w-full">
+                                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                        Composição de Vendas na Loja
+                                    </h4>
+                                    <div className="p-3.5 bg-white rounded-xl border border-indigo-100 shadow-2xs space-y-1">
+                                        <div className="flex items-center justify-between text-xs">
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-3 h-3 rounded-full bg-indigo-600" />
+                                                <span className="font-bold text-slate-800">Seres Vivos (Peixes & Corais)</span>
+                                            </div>
+                                            <span className="font-mono font-black text-indigo-700">
+                                                {categoryDistribution.livingPercent.toFixed(1)}%
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono pl-5">
+                                            <span>R$ {categoryDistribution.livingRev.toFixed(2)}</span>
+                                            <span>{categoryDistribution.livingQty} un. vendidas</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="p-3.5 bg-white rounded-xl border border-emerald-100 shadow-2xs space-y-1">
+                                        <div className="flex items-center justify-between text-xs">
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-3 h-3 rounded-full bg-emerald-500" />
+                                                <span className="font-bold text-slate-800">Produtos Secos & Insumos</span>
+                                            </div>
+                                            <span className="font-mono font-black text-emerald-700">
+                                                {categoryDistribution.productPercent.toFixed(1)}%
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono pl-5">
+                                            <span>R$ {categoryDistribution.productRev.toFixed(2)}</span>
+                                            <span>{categoryDistribution.productQty} un. vendidas</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : rankingViewMode === 'bars' ? (
                             /* Visual Horizontal Bar Chart */
                             <div className="space-y-3">
                                 {topProducts.map((p, index) => {
@@ -1636,6 +2103,198 @@ function Dashboard() {
                         title="Base de Vendas para Projeção"
                     />
 
+                    {/* Active Dilution Batches Card */}
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                            <div className="flex items-center gap-2.5">
+                                <div className="p-2 bg-sky-50 text-sky-700 rounded-xl">
+                                    <History className="h-5 w-5" />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-bold text-slate-900">
+                                        Lotes de Amortização em Andamento & Decisão de Preços
+                                    </h3>
+                                    <p className="text-xs text-slate-500">
+                                        Acompanhe os prazos de diluição de prejuízos. Ao expirar ou atingir o prazo, decida se reverte aos valores antigos ou mantém os preços.
+                                    </p>
+                                </div>
+                            </div>
+                            {activeBatches.length > 0 && (
+                                <span className="text-xs font-bold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full">
+                                    {activeBatches.filter((b) => b.status === 'ACTIVE').length} ativo(s) • {activeBatches.length} total
+                                </span>
+                            )}
+                        </div>
+
+                        {activeBatches.length === 0 ? (
+                            <div className="py-6 text-center text-xs text-slate-400 bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                                Nenhum lote de amortização registrado no momento. Use o simulador abaixo para calcular e aplicar uma diluição.
+                            </div>
+                        ) : (
+                            <div className="space-y-3">
+                                {activeBatches.map((batch) => {
+                                    const progress = getBatchProgress(batch)
+                                    const isExpanded = expandedBatchIds.includes(batch.id)
+
+                                    return (
+                                        <div
+                                            key={batch.id}
+                                            className={`rounded-xl border p-4 transition-all ${
+                                                batch.status === 'ACTIVE'
+                                                    ? progress.isExpired
+                                                        ? 'bg-amber-50/60 border-amber-300'
+                                                        : 'bg-white border-slate-200'
+                                                    : 'bg-slate-50/70 border-slate-200 opacity-80'
+                                            }`}
+                                        >
+                                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                                <div className="space-y-1">
+                                                    <div className="flex items-center gap-2">
+                                                        <h4 className="font-bold text-sm text-slate-900">
+                                                            {batch.description}
+                                                        </h4>
+                                                        {batch.status === 'ACTIVE' ? (
+                                                            progress.isExpired ? (
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-900 animate-pulse">
+                                                                    <AlertTriangle className="h-3 w-3" />
+                                                                    Prazo Concluído ({batch.recoveryDays} dias)
+                                                                </span>
+                                                            ) : (
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">
+                                                                    <Clock className="h-3 w-3" />
+                                                                    Em Amortização ({progress.remainingDays} dias restantes)
+                                                                </span>
+                                                            )
+                                                        ) : batch.status === 'REVERTED' ? (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">
+                                                                <RotateCcw className="h-3 w-3" />
+                                                                Preços Revertidos
+                                                            </span>
+                                                        ) : (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                                                <Check className="h-3 w-3" />
+                                                                Novos Preços Mantidos
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-xs text-slate-500">
+                                                        Prejuízo alvo: <strong className="text-slate-900 font-mono">R$ {Number(batch.totalTargetLoss || 0).toFixed(2)}</strong> • Início: {new Date(batch.startDate + 'T00:00:00').toLocaleDateString('pt-BR')} • Término: {new Date(batch.endDate + 'T00:00:00').toLocaleDateString('pt-BR')}
+                                                    </p>
+                                                </div>
+
+                                                {/* Actions */}
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    {batch.status === 'ACTIVE' && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                disabled={applyingChanges}
+                                                                onClick={() => handleRevertBatch(batch)}
+                                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
+                                                                title="Voltar os preços dos produtos para o valor original antes do aumento"
+                                                            >
+                                                                <RotateCcw className="h-3.5 w-3.5" />
+                                                                <span>Reverter Preços Originais</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleMaintainBatch(batch)}
+                                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors cursor-pointer shadow-xs"
+                                                                title="Confirmar e manter os novos preços aumentados como padrão definitivo"
+                                                            >
+                                                                <Check className="h-3.5 w-3.5" />
+                                                                <span>Manter Novos Preços</span>
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setExpandedBatchIds((prev) =>
+                                                                prev.includes(batch.id)
+                                                                    ? prev.filter((id) => id !== batch.id)
+                                                                    : [...prev, batch.id]
+                                                            )
+                                                        }
+                                                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                                                        title="Ver produtos deste lote"
+                                                    >
+                                                        {isExpanded ? (
+                                                            <ChevronUp className="h-4 w-4" />
+                                                        ) : (
+                                                            <ChevronDown className="h-4 w-4" />
+                                                        )}
+                                                    </button>
+                                                    {batch.status !== 'ACTIVE' && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDeleteBatchRecord(batch.id)}
+                                                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                                            title="Excluir do histórico"
+                                                        >
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* Progress Bar for Active Batches */}
+                                            {batch.status === 'ACTIVE' && (
+                                                <div className="mt-3 space-y-1">
+                                                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                                                        <span>
+                                                            Progresso do Prazo: {progress.elapsedDays} de {batch.recoveryDays} dias decorridos ({progress.progressPercent}%)
+                                                        </span>
+                                                        <span className="font-semibold text-slate-700">
+                                                            {progress.remainingDays} dias restantes
+                                                        </span>
+                                                    </div>
+                                                    <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                                                        <div
+                                                            className={`h-full transition-all ${
+                                                                progress.isExpired ? 'bg-amber-500' : 'bg-sky-500'
+                                                            }`}
+                                                            style={{width: `${progress.progressPercent}%`}}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* Collapsible Products Details */}
+                                            {isExpanded && batch.products && batch.products.length > 0 && (
+                                                <div className="mt-3 pt-3 border-t border-slate-200/80">
+                                                    <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-2">
+                                                        Produtos com aumento aplicado ({batch.products.length}):
+                                                    </p>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                                        {batch.products.map((p) => (
+                                                            <div
+                                                                key={p.productId}
+                                                                className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-xs space-y-0.5"
+                                                            >
+                                                                <p className="font-bold text-slate-900 truncate">
+                                                                    {p.productName}
+                                                                </p>
+                                                                <div className="flex items-center justify-between font-mono text-[11px]">
+                                                                    <span className="text-slate-500">
+                                                                        Original: R$ {p.originalPrice.toFixed(2)}
+                                                                    </span>
+                                                                    <span className="text-emerald-700 font-bold">
+                                                                        → R$ {p.appliedPrice.toFixed(2)} (+R$ {(p.appliedPrice - p.originalPrice).toFixed(2)})
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                        )}
+                    </div>
+
                     <div className="bg-gradient-to-br from-slate-900 via-sky-950 to-slate-900 rounded-2xl p-6 text-white border border-sky-800/50 shadow-md">
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
                             <div>
@@ -1656,6 +2315,141 @@ function Dashboard() {
                                     Algoritmo Proporcional
                                 </span>
                             </div>
+                        </div>
+
+                        {/* Origin of Loss Mode Selector */}
+                        <div className="mb-4 bg-white/5 p-3 rounded-xl border border-white/10 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-sky-300">
+                                    Origem das Perdas para Diluição:
+                                </span>
+                                <div className="inline-flex bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+                                    <button
+                                        type="button"
+                                        onClick={() => setLossInputMode('registered')}
+                                        className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                            lossInputMode === 'registered'
+                                                ? 'bg-sky-500 text-slate-950 shadow-xs'
+                                                : 'text-slate-300 hover:text-white'
+                                        }`}
+                                    >
+                                        <PackageX className="h-3.5 w-3.5" />
+                                        <span>Selecionar Perdas Registradas ({registeredLosses.length})</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setLossInputMode('manual')
+                                            setSelectedLossIds([])
+                                        }}
+                                        className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                            lossInputMode === 'manual'
+                                                ? 'bg-sky-500 text-slate-950 shadow-xs'
+                                                : 'text-slate-300 hover:text-white'
+                                        }`}
+                                    >
+                                        <Calculator className="h-3.5 w-3.5" />
+                                        <span>Entrada Manual Avulsa</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Registered Losses Multi-Select Autocomplete/List */}
+                            {lossInputMode === 'registered' && (
+                                <div className="space-y-2 pt-2 border-t border-white/10">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        <div className="relative flex-1">
+                                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                                            <input
+                                                type="text"
+                                                value={lossSearchTerm}
+                                                onChange={(e) => setLossSearchTerm(e.target.value)}
+                                                placeholder="Filtrar por produto ou motivo (ex: Ictio, Frogspawn, Calibração)..."
+                                                className="w-full pl-9 pr-3 py-1.5 bg-slate-800/90 border border-slate-700 rounded-lg text-xs text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-hidden"
+                                            />
+                                        </div>
+                                        {selectedLossIds.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedLossIds([])
+                                                    setLossAmount('')
+                                                    setLossDescription('')
+                                                }}
+                                                className="text-[11px] text-slate-400 hover:text-white underline cursor-pointer shrink-0"
+                                            >
+                                                Limpar Seleção ({selectedLossIds.length})
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {filteredRegisteredLosses.length === 0 ? (
+                                        <div className="py-4 text-center text-xs text-slate-400 bg-slate-800/40 rounded-lg border border-slate-700/60">
+                                            {registeredLosses.length === 0
+                                                ? 'Nenhuma baixa/morte registrada no estoque ainda. Registre no catálogo ou use a "Entrada Manual Avulsa".'
+                                                : 'Nenhuma perda encontrada com o termo pesquisado.'}
+                                        </div>
+                                    ) : (
+                                        <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                                            {filteredRegisteredLosses.map((loss) => {
+                                                const isSelected = selectedLossIds.includes(loss.id)
+                                                const cost = Number(loss.totalCostPrice) || Number(loss.unitCostPrice) * (loss.quantity || 1)
+                                                const dateStr = loss.createdAt
+                                                    ? new Date(loss.createdAt).toLocaleDateString('pt-BR')
+                                                    : 'Data recente'
+
+                                                return (
+                                                    <div
+                                                        key={loss.id}
+                                                        onClick={() => handleToggleRegisteredLoss(loss)}
+                                                        className={`flex items-center justify-between gap-3 p-2 rounded-lg border text-xs cursor-pointer transition-all ${
+                                                            isSelected
+                                                                ? 'bg-sky-900/60 border-sky-400/80 text-white shadow-xs'
+                                                                : 'bg-slate-800/50 border-slate-700/60 text-slate-300 hover:bg-slate-800'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                            {isSelected ? (
+                                                                <CheckSquare className="h-4 w-4 text-sky-400 shrink-0" />
+                                                            ) : (
+                                                                <Square className="h-4 w-4 text-slate-500 shrink-0" />
+                                                            )}
+                                                            <div className="truncate">
+                                                                <p className="font-bold truncate text-white">
+                                                                    {loss.productName}
+                                                                </p>
+                                                                <p className="text-[10px] text-slate-400">
+                                                                    {loss.quantity} un. • Motivo: <span className="text-slate-300">{loss.reason || 'Baixa operacional'}</span> • {dateStr}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="text-right shrink-0 font-mono">
+                                                            <p className="font-bold text-sky-300">
+                                                                R$ {cost.toFixed(2)}
+                                                            </p>
+                                                            <p className="text-[10px] text-slate-400">
+                                                                Custo real
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                )
+                                            })}
+                                        </div>
+                                    )}
+
+                                    {selectedLossIds.length > 0 && (
+                                        <div className="flex items-center justify-between text-xs bg-sky-950/80 border border-sky-600/40 p-2 rounded-lg text-sky-200">
+                                            <span>
+                                                <strong>{selectedLossIds.length}</strong> perda(s) selecionada(s)
+                                            </span>
+                                            <span className="font-mono font-bold text-white">
+                                                Custo total acumulado: R$ {lossAmount}
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         {/* Simulation Inputs */}

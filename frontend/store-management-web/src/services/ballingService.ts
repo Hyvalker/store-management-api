@@ -1,0 +1,419 @@
+export interface BallingBrand {
+    id: string
+    name: string
+    description: string
+    isMonocomponent?: boolean
+    components: {
+        kh?: {
+            name: string
+            formulaFactor: number // dose (mL) = (deltaKH * volumeL) / formulaFactor
+            instructions: string
+        }
+        calcium?: {
+            name: string
+            formulaFactor: number // dose (mL) = (deltaCa * volumeL) / formulaFactor
+            instructions: string
+        }
+        magnesium?: {
+            name: string
+            formulaFactor: number // dose (mL) = (deltaMg * volumeL) / formulaFactor
+            instructions: string
+        }
+        mono?: {
+            name: string
+            formulaFactorKh: number
+            formulaFactorCa: number
+            instructions: string
+        }
+    }
+    maintenanceSuggestedMlPer100L: number // dose diária média de manutenção
+}
+
+export const BALLING_BRANDS: BallingBrand[] = [
+    {
+        id: 'oceantech_ionic',
+        name: 'OceanTech Ionic (Ionic Ca, Ionic KH, Ionic Mg)',
+        description: 'Kit líquido nacional de altíssima pureza com balanceamento iônico.',
+        components: {
+            kh: {
+                name: 'OceanTech Ionic KH',
+                formulaFactor: 12.5, // 2 mL / 50L = +0.5 dKH
+                instructions: 'Dosar preferencialmente pela manhã em local de alto fluxo (sump ou próximo a bombas de circulação).'
+            },
+            calcium: {
+                name: 'OceanTech Ionic Ca',
+                formulaFactor: 95.0, // 2 mL / 50L = +3.8 ppm Ca
+                instructions: 'Dosar com intervalo de pelo menos 30 a 60 minutos do componente KH para evitar precipitação.'
+            },
+            magnesium: {
+                name: 'OceanTech Ionic Mg',
+                formulaFactor: 12.0, // 2 mL / 50L = +0.48 ppm Mg
+                instructions: 'Corrija o magnésio preferencialmente antes ou junto com o cálcio para estabilizar a biodisponibilidade.'
+            }
+        },
+        maintenanceSuggestedMlPer100L: 3
+    },
+    {
+        id: 'aquaforest_component',
+        name: 'Aquaforest Component 1+ 2+ 3+',
+        description: 'Método Balling balanceado 1:1:1 com elementos traço integrados.',
+        components: {
+            kh: {
+                name: 'Aquaforest Component 2+ (KH/Buffer)',
+                formulaFactor: 5.0, // 10 mL / 100L = +0.5 dKH
+                instructions: 'Dosar no sump com boa circulação. Manter dosagem equilibrada com os componentes 1+ e 3+.'
+            },
+            calcium: {
+                name: 'Aquaforest Component 1+ (Ca & Sr)',
+                formulaFactor: 70.0, // 10 mL / 100L = +7 ppm Ca
+                instructions: 'Contém Cálcio, Estrôncio e Bário. Dosar com separação de tempo do Componente 2+.'
+            },
+            magnesium: {
+                name: 'Aquaforest Component 3+ (Mg & K)',
+                formulaFactor: 12.0, // 10 mL / 100L = +1.2 ppm Mg
+                instructions: 'Contém Magnésio, Potássio e Iodo. Auxilia na coloração e imunidade dos corais.'
+            }
+        },
+        maintenanceSuggestedMlPer100L: 10
+    },
+    {
+        id: 'tropic_marin_afr',
+        name: 'Tropic Marin All-For-Reef (Monocomponente)',
+        description: 'Solução completa monocomponente orgânica que libera Ca, KH e minerais sem alterar a salinidade.',
+        isMonocomponent: true,
+        components: {
+            mono: {
+                name: 'Tropic Marin All-For-Reef',
+                formulaFactorKh: 8.0, // 5 mL / 100L = +0.4 dKH (também fornece +2.8 ppm Ca)
+                formulaFactorCa: 56.0,
+                instructions: 'Dose gradualmente. A biotransformação pelas bactérias leva de 12 a 24h para elevar o KH aferível no teste.'
+            }
+        },
+        maintenanceSuggestedMlPer100L: 5
+    },
+    {
+        id: 'tropic_marin_balling',
+        name: 'Tropic Marin Original Balling (Part A, B, C)',
+        description: 'O clássico sistema Balling triplo com sal marinho livre de NaCl (Part C).',
+        components: {
+            kh: {
+                name: 'Tropic Marin Part B (Alkalinity / KH)',
+                formulaFactor: 10.0, // 25 mL / 100L = +2.5 dKH
+                instructions: 'Misturar suavemente na queda de água do sump.'
+            },
+            calcium: {
+                name: 'Tropic Marin Part A (Calcium Chloride)',
+                formulaFactor: 60.0, // 25 mL / 100L = +15 ppm Ca
+                instructions: 'Dosar em horários alternados da Parte B.'
+            },
+            magnesium: {
+                name: 'Tropic Marin Part C (Sal Mineral sem NaCl / Mg)',
+                formulaFactor: 20.0,
+                instructions: 'Mantenha a proporção de partes iguais para conservar o equilíbrio iônico da água salgada.'
+            }
+        },
+        maintenanceSuggestedMlPer100L: 15
+    },
+    {
+        id: 'red_sea_foundation',
+        name: 'Red Sea Reef Foundation (A, B, C)',
+        description: 'Sistema Foundation de alta concentração formulado para crescimento e coloração rápida de corais.',
+        components: {
+            kh: {
+                name: 'Red Sea Foundation B (Buffer / KH)',
+                formulaFactor: 10.0, // 1 mL / 100L = +0.1 dKH
+                instructions: 'Dosar lentamente em local de fluxo rápido. 1 mL em 100L eleva 0.1 dKH.'
+            },
+            calcium: {
+                name: 'Red Sea Foundation A (Calcium + Sr & Ba)',
+                formulaFactor: 200.0, // 1 mL / 100L = +2 ppm Ca
+                instructions: '1 mL em 100L eleva 2.0 ppm de Cálcio.'
+            },
+            magnesium: {
+                name: 'Red Sea Foundation C (Magnesium)',
+                formulaFactor: 100.0, // 1 mL / 100L = +1 ppm Mg
+                instructions: '1 mL em 100L eleva 1.0 ppm de Magnésio.'
+            }
+        },
+        maintenanceSuggestedMlPer100L: 5
+    },
+    {
+        id: 'fauna_marin_balling_light',
+        name: 'Fauna Marin Balling Light System',
+        description: 'Sistema consagrado internacionalmente com microelementos Trace 1, 2 e 3.',
+        components: {
+            kh: {
+                name: 'Fauna Marin KH/Alkalinity Power',
+                formulaFactor: 10.0, // 10 mL / 100L = +1.0 dKH
+                instructions: 'Adicionar perto da bomba de retorno com vazão rápida.'
+            },
+            calcium: {
+                name: 'Fauna Marin Calcium Power',
+                formulaFactor: 110.0, // 10 mL / 100L = +11 ppm Ca
+                instructions: 'Não misturar concentrado com o componente KH.'
+            },
+            magnesium: {
+                name: 'Fauna Marin Magnesium Power',
+                formulaFactor: 100.0, // 10 mL / 100L = +10 ppm Mg
+                instructions: 'Estabilize o magnésio para evitar quedas repentinas de reserva alcalina.'
+            }
+        },
+        maintenanceSuggestedMlPer100L: 10
+    }
+]
+
+// Parâmetros de segurança e limites máximos diários para proteger corais SPS/LPS sensíveis
+export const CORAL_SAFETY_LIMITS = {
+    MAX_KH_INCREASE_PER_DAY: 1.4, // dKH por dia (limite para evitar necrose RTN)
+    MAX_CA_INCREASE_PER_DAY: 20.0, // ppm por dia
+    MAX_MG_INCREASE_PER_DAY: 35.0 // ppm por dia
+}
+
+// Parâmetros ideais padrão de recife marinho
+export const DEFAULT_REEF_TARGETS = {
+    kh: 8.3, // dKH
+    calcium: 430, // ppm
+    magnesium: 1320 // ppm
+}
+
+export interface BallingCalculationResult {
+    brand: BallingBrand
+    aquariumVolumeLiters: number
+    measured: {
+        kh?: number
+        calcium?: number
+        magnesium?: number
+    }
+    targets: {
+        kh: number
+        calcium: number
+        magnesium: number
+    }
+    khPlan?: {
+        componentName: string
+        delta: number
+        totalDoseMl: number
+        daysRecommended: number
+        dailyDoseMl: number
+        instructions: string
+    }
+    calciumPlan?: {
+        componentName: string
+        delta: number
+        totalDoseMl: number
+        daysRecommended: number
+        dailyDoseMl: number
+        instructions: string
+    }
+    magnesiumPlan?: {
+        componentName: string
+        delta: number
+        totalDoseMl: number
+        daysRecommended: number
+        dailyDoseMl: number
+        instructions: string
+    }
+    monoPlan?: {
+        componentName: string
+        deltaKh: number
+        deltaCa: number
+        totalDoseMl: number
+        daysRecommended: number
+        dailyDoseMl: number
+        instructions: string
+    }
+    maintenanceSuggestedDailyMl: number
+}
+
+export function calculateBallingDosage(
+    brandId: string,
+    volumeLiters: number,
+    measured: {
+        kh?: number | null
+        calcium?: number | null
+        magnesium?: number | null
+    },
+    targets: {
+        kh?: number
+        calcium?: number
+        magnesium?: number
+    } = DEFAULT_REEF_TARGETS
+): BallingCalculationResult | null {
+    const brand = BALLING_BRANDS.find((b) => b.id === brandId) || BALLING_BRANDS[0]
+    const effectiveVolume = Math.max(1, volumeLiters)
+
+    const targetKh = targets.kh ?? DEFAULT_REEF_TARGETS.kh
+    const targetCa = targets.calcium ?? DEFAULT_REEF_TARGETS.calcium
+    const targetMg = targets.magnesium ?? DEFAULT_REEF_TARGETS.magnesium
+
+    const curKh = measured.kh !== undefined && measured.kh !== null ? Number(measured.kh) : undefined
+    const curCa = measured.calcium !== undefined && measured.calcium !== null ? Number(measured.calcium) : undefined
+    const curMg = measured.magnesium !== undefined && measured.magnesium !== null ? Number(measured.magnesium) : undefined
+
+    const deltaKh = curKh !== undefined ? Math.max(0, targetKh - curKh) : 0
+    const deltaCa = curCa !== undefined ? Math.max(0, targetCa - curCa) : 0
+    const deltaMg = curMg !== undefined ? Math.max(0, targetMg - curMg) : 0
+
+    const maintenanceSuggestedDailyMl = Number(
+        ((effectiveVolume / 100) * brand.maintenanceSuggestedMlPer100L).toFixed(1)
+    )
+
+    const result: BallingCalculationResult = {
+        brand,
+        aquariumVolumeLiters: effectiveVolume,
+        measured: {kh: curKh, calcium: curCa, magnesium: curMg},
+        targets: {kh: targetKh, calcium: targetCa, magnesium: targetMg},
+        maintenanceSuggestedDailyMl
+    }
+
+    if (brand.isMonocomponent && brand.components.mono) {
+        const mono = brand.components.mono
+        // Para monocomponente, calculamos a dose baseada no KH (parâmetro limitante e mais sensível)
+        const totalDoseMl = Number(((deltaKh * effectiveVolume) / mono.formulaFactorKh).toFixed(1))
+        const daysRecommended = deltaKh > 0 ? Math.ceil(deltaKh / CORAL_SAFETY_LIMITS.MAX_KH_INCREASE_PER_DAY) : 1
+        const dailyDoseMl = Number((totalDoseMl / daysRecommended).toFixed(1))
+
+        result.monoPlan = {
+            componentName: mono.name,
+            deltaKh,
+            deltaCa,
+            totalDoseMl,
+            daysRecommended,
+            dailyDoseMl,
+            instructions: mono.instructions
+        }
+        return result
+    }
+
+    // KH Component
+    if (brand.components.kh && curKh !== undefined && deltaKh > 0) {
+        const totalDose = (deltaKh * effectiveVolume) / brand.components.kh.formulaFactor
+        const days = Math.max(1, Math.ceil(deltaKh / CORAL_SAFETY_LIMITS.MAX_KH_INCREASE_PER_DAY))
+        result.khPlan = {
+            componentName: brand.components.kh.name,
+            delta: deltaKh,
+            totalDoseMl: Number(totalDose.toFixed(1)),
+            daysRecommended: days,
+            dailyDoseMl: Number((totalDose / days).toFixed(1)),
+            instructions: brand.components.kh.instructions
+        }
+    }
+
+    // Calcium Component
+    if (brand.components.calcium && curCa !== undefined && deltaCa > 0) {
+        const totalDose = (deltaCa * effectiveVolume) / brand.components.calcium.formulaFactor
+        const days = Math.max(1, Math.ceil(deltaCa / CORAL_SAFETY_LIMITS.MAX_CA_INCREASE_PER_DAY))
+        result.calciumPlan = {
+            componentName: brand.components.calcium.name,
+            delta: deltaCa,
+            totalDoseMl: Number(totalDose.toFixed(1)),
+            daysRecommended: days,
+            dailyDoseMl: Number((totalDose / days).toFixed(1)),
+            instructions: brand.components.calcium.instructions
+        }
+    }
+
+    // Magnesium Component
+    if (brand.components.magnesium && curMg !== undefined && deltaMg > 0) {
+        const totalDose = (deltaMg * effectiveVolume) / brand.components.magnesium.formulaFactor
+        const days = Math.max(1, Math.ceil(deltaMg / CORAL_SAFETY_LIMITS.MAX_MG_INCREASE_PER_DAY))
+        result.magnesiumPlan = {
+            componentName: brand.components.magnesium.name,
+            delta: deltaMg,
+            totalDoseMl: Number(totalDose.toFixed(1)),
+            daysRecommended: days,
+            dailyDoseMl: Number((totalDose / days).toFixed(1)),
+            instructions: brand.components.magnesium.instructions
+        }
+    }
+
+    return result
+}
+
+export function formatBallingWhatsAppPrescription(
+    customerName: string,
+    aquariumName: string,
+    testDate: string,
+    calc: BallingCalculationResult
+): string {
+    const lines: string[] = []
+
+    lines.push('🌊 *RECEITUÁRIO BAMBA AQUÁRIOS - MÉTODO BALLING* 🌊')
+    lines.push(`👤 *Cliente:* ${customerName}`)
+    lines.push(`🐠 *Aquário:* ${aquariumName} (${calc.aquariumVolumeLiters} Litros)`)
+    if (testDate) lines.push(`📅 *Data da Análise:* ${testDate}`)
+    lines.push(`🧪 *Sistema Utilizado:* ${calc.brand.name}`)
+    lines.push('')
+    lines.push('📊 *PARÂMETROS MEDIDOS vs META RECOMENDADA:*')
+
+    if (calc.measured.kh !== undefined) {
+        const diffKh = (calc.targets.kh - calc.measured.kh).toFixed(1)
+        const sign = Number(diffKh) > 0 ? `+${diffKh}` : diffKh
+        lines.push(`• *KH (Reserva Alcalina):* ${calc.measured.kh} dKH ➔ Meta: ${calc.targets.kh} dKH (${sign} dKH)`)
+    }
+    if (calc.measured.calcium !== undefined) {
+        const diffCa = Math.round(calc.targets.calcium - calc.measured.calcium)
+        const sign = diffCa > 0 ? `+${diffCa}` : `${diffCa}`
+        lines.push(`• *Cálcio (Ca):* ${calc.measured.calcium} ppm ➔ Meta: ${calc.targets.calcium} ppm (${sign} ppm)`)
+    }
+    if (calc.measured.magnesium !== undefined) {
+        const diffMg = Math.round(calc.targets.magnesium - calc.measured.magnesium)
+        const sign = diffMg > 0 ? `+${diffMg}` : `${diffMg}`
+        lines.push(`• *Magnésio (Mg):* ${calc.measured.magnesium} ppm ➔ Meta: ${calc.targets.magnesium} ppm (${sign} ppm)`)
+    }
+
+    lines.push('')
+    lines.push('💊 *PLANO DE CORREÇÃO GRADUAL (SEGURANÇA DOS CORAIS):*')
+    lines.push('⚠️ *Atenção:* Nunca adicione toda a dose de uma única vez para não gerar estresse térmico/osmótico ou choque no pH.')
+    lines.push('')
+
+    let planStep = 1
+
+    if (calc.monoPlan) {
+        lines.push(`${planStep}️⃣ *${calc.monoPlan.componentName}*`)
+        lines.push(`   • *Dose Total Corretiva:* ${calc.monoPlan.totalDoseMl} mL`)
+        lines.push(`   • *Como dosar:* ${calc.monoPlan.dailyDoseMl} mL/dia durante ${calc.monoPlan.daysRecommended} dia(s).`)
+        lines.push(`   • *Modo:* ${calc.monoPlan.instructions}`)
+        lines.push('')
+        planStep++
+    }
+
+    if (calc.khPlan) {
+        lines.push(`${planStep}️⃣ *${calc.khPlan.componentName} (KH)*`)
+        lines.push(`   • *Dose Total Corretiva:* ${calc.khPlan.totalDoseMl} mL`)
+        lines.push(`   • *Como dosar:* ${calc.khPlan.dailyDoseMl} mL/dia durante ${calc.khPlan.daysRecommended} dia(s).`)
+        lines.push(`   • *Modo:* ${calc.khPlan.instructions}`)
+        lines.push('')
+        planStep++
+    }
+
+    if (calc.calciumPlan) {
+        lines.push(`${planStep}️⃣ *${calc.calciumPlan.componentName} (Cálcio)*`)
+        lines.push(`   • *Dose Total Corretiva:* ${calc.calciumPlan.totalDoseMl} mL`)
+        lines.push(`   • *Como dosar:* ${calc.calciumPlan.dailyDoseMl} mL/dia durante ${calc.calciumPlan.daysRecommended} dia(s).`)
+        lines.push(`   • *Modo:* ${calc.calciumPlan.instructions}`)
+        lines.push('')
+        planStep++
+    }
+
+    if (calc.magnesiumPlan) {
+        lines.push(`${planStep}️⃣ *${calc.magnesiumPlan.componentName} (Magnésio)*`)
+        lines.push(`   • *Dose Total Corretiva:* ${calc.magnesiumPlan.totalDoseMl} mL`)
+        lines.push(`   • *Como dosar:* ${calc.magnesiumPlan.dailyDoseMl} mL/dia durante ${calc.magnesiumPlan.daysRecommended} dia(s).`)
+        lines.push(`   • *Modo:* ${calc.magnesiumPlan.instructions}`)
+        lines.push('')
+        planStep++
+    }
+
+    if (!calc.monoPlan && !calc.khPlan && !calc.calciumPlan && !calc.magnesiumPlan) {
+        lines.push('🎉 *Parabéns! Seus parâmetros estão dentro da faixa ideal. Não há necessidade de correções emergenciais.*')
+        lines.push('')
+    }
+
+    lines.push('🔄 *DOSE DIÁRIA DE MANUTENÇÃO ESTIMADA:*')
+    lines.push(`• *Manutenção contínua:* Aprox. ${calc.maintenanceSuggestedDailyMl} mL/dia de cada componente no consumo médio do recife.`)
+    lines.push('')
+    lines.push('🪸 *Bamba Aquários* - Cuidando do seu pedaço de oceano!')
+
+    return lines.join('\n')
+}
