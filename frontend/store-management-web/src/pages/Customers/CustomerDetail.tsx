@@ -473,9 +473,15 @@ function CustomerDetail() {
         const currentNotes = ballingModalTest.diagnosisNotes ? `${ballingModalTest.diagnosisNotes}\n\n` : ''
         const updatedNotes = `${currentNotes}${prescriptionText}`
 
+        const safeDate = ballingModalTest.testDate
+            ? ballingModalTest.testDate.length === 16
+                ? `${ballingModalTest.testDate}:00`
+                : ballingModalTest.testDate.slice(0, 19)
+            : undefined
+
         const payload: CreateWaterParameterTestRequest = {
             aquariumId: selectedAquarium.id,
-            testDate: ballingModalTest.testDate ? `${ballingModalTest.testDate}:00` : undefined,
+            testDate: safeDate,
             ph: ballingModalTest.ph,
             ammonia: ballingModalTest.ammonia,
             nitrite: ballingModalTest.nitrite,
