@@ -201,6 +201,7 @@ class OrderServiceTest {
         Order order = new Order();
         order.setId(10L);
         order.setStatus(OrderStatus.PENDING);
+        order.setPaymentMethod(PaymentMethod.MONEY);
 
         OrderItem orderItem = new OrderItem();
         orderItem.setOrder(order);
@@ -325,8 +326,9 @@ class OrderServiceTest {
         request.setItems(List.of(item));
         request.setDiscountPercentage(BigDecimal.valueOf(10)); // 10%
         request.setPaymentMethod(PaymentMethod.PIX);
+        request.setPaid(true);
 
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productRepository.findByIdWithLock(1L)).thenReturn(Optional.of(product));
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
             Order o = invocation.getArgument(0);
             o.setId(100L);
@@ -399,6 +401,7 @@ class OrderServiceTest {
         Order order = new Order();
         order.setId(50L);
         order.setStatus(OrderStatus.PENDING);
+        order.setPaymentMethod(PaymentMethod.CREDIT);
 
         OrderItem item = new OrderItem();
         item.setOrder(order);
@@ -457,13 +460,13 @@ class OrderServiceTest {
         order.setStatus(OrderStatus.PAID);
         order.setTotalPrice(BigDecimal.valueOf(199.90));
 
-        when(orderRepository.findAll()).thenReturn(List.of(order));
+        when(orderRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(order));
 
         List<OrderResponseDTO> result = orderService.findAll();
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getId()).isEqualTo(201L);
-        verify(orderRepository).findAll();
+        verify(orderRepository).findAllByOrderByCreatedAtDesc();
     }
 
     @Test

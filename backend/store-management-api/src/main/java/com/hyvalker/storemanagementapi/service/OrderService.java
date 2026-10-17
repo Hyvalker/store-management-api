@@ -118,12 +118,12 @@ public class OrderService {
 
         order.setSubtotalPrice(grossTotal);
 
-        if (isPaid) {
-            BigDecimal discountPct = request.getDiscountPercentage() != null ? request.getDiscountPercentage() : BigDecimal.ZERO;
-            if (discountPct.compareTo(BigDecimal.ZERO) < 0 || discountPct.compareTo(BigDecimal.valueOf(100)) > 0) {
-                throw new InvalidOrderException("O percentual de desconto deve estar entre 0 e 100.");
-            }
+        BigDecimal discountPct = request.getDiscountPercentage() != null ? request.getDiscountPercentage() : BigDecimal.ZERO;
+        if (discountPct.compareTo(BigDecimal.ZERO) < 0 || discountPct.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new InvalidOrderException("O percentual de desconto deve estar entre 0 e 100.");
+        }
 
+        if (isPaid) {
             BigDecimal discountAmt = grossTotal.multiply(discountPct)
                     .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
             BigDecimal netTotal = grossTotal.subtract(discountAmt);
