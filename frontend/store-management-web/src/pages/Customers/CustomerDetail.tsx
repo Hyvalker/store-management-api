@@ -358,6 +358,18 @@ function CustomerDetail() {
         }
     }
 
+    function formatLocalDateTimePayload(dateStr?: string): string | undefined {
+        if (!dateStr) return undefined
+        const trimmed = dateStr.trim()
+        if (trimmed.length === 16) {
+            return `${trimmed}:00`
+        }
+        if (trimmed.length >= 19) {
+            return trimmed.slice(0, 19)
+        }
+        return trimmed
+    }
+
     // --- Tests CRUD ---
     function openCreateTestModal() {
         setEditingTest(null)
@@ -414,7 +426,7 @@ function CustomerDetail() {
         try {
             const payload: CreateWaterParameterTestRequest = {
                 aquariumId: selectedAquarium.id,
-                testDate: testDate ? `${testDate}:00` : undefined,
+                testDate: formatLocalDateTimePayload(testDate),
                 ph: testPh ? Number(testPh) : undefined,
                 ammonia: testAmmonia ? Number(testAmmonia) : undefined,
                 nitrite: testNitrite ? Number(testNitrite) : undefined,
@@ -473,15 +485,9 @@ function CustomerDetail() {
         const currentNotes = ballingModalTest.diagnosisNotes ? `${ballingModalTest.diagnosisNotes}\n\n` : ''
         const updatedNotes = `${currentNotes}${prescriptionText}`
 
-        const safeDate = ballingModalTest.testDate
-            ? ballingModalTest.testDate.length === 16
-                ? `${ballingModalTest.testDate}:00`
-                : ballingModalTest.testDate.slice(0, 19)
-            : undefined
-
         const payload: CreateWaterParameterTestRequest = {
             aquariumId: selectedAquarium.id,
-            testDate: safeDate,
+            testDate: formatLocalDateTimePayload(ballingModalTest.testDate),
             ph: ballingModalTest.ph,
             ammonia: ballingModalTest.ammonia,
             nitrite: ballingModalTest.nitrite,
@@ -641,7 +647,7 @@ function CustomerDetail() {
         try {
             const payload: CreateAquariumNoteRequest = {
                 aquariumId: selectedAquarium.id,
-                noteDate: noteDate ? `${noteDate}:00` : undefined,
+                noteDate: formatLocalDateTimePayload(noteDate),
                 title: noteTitle.trim() || undefined,
                 content: noteContent.trim(),
                 authorName: currentUser.name || 'Admin'
