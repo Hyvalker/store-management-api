@@ -1,3 +1,5 @@
+import {api} from './api'
+
 export interface BallingBrand {
     id: string
     name: string
@@ -188,6 +190,7 @@ export const DEFAULT_BALLING_BRANDS: BallingBrand[] = [
 export const BALLING_BRANDS: BallingBrand[] = DEFAULT_BALLING_BRANDS
 
 export const BALLING_CUSTOM_STORAGE_KEY = 'bamba_aqua_balling_custom_brands_v1'
+export const API_BALLING_KEY = 'BALLING_FORMULAS'
 
 export function getStoredBallingBrands(): BallingBrand[] {
     try {
@@ -207,6 +210,18 @@ export function getStoredBallingBrands(): BallingBrand[] {
     return DEFAULT_BALLING_BRANDS
 }
 
+export async function fetchBallingBrands(): Promise<BallingBrand[]> {
+    try {
+        const response = await api.get<{key: string; value: string}>(`/settings/${API_BALLING_KEY}`)
+        if (response.data && response.data.value) {
+            localStorage.setItem(BALLING_CUSTOM_STORAGE_KEY, response.data.value)
+        }
+    } catch {
+        // Fallback gracioso para local
+    }
+    return getStoredBallingBrands()
+}
+
 export function saveBallingBrandConfig(brand: BallingBrand): BallingBrand[] {
     const list = getStoredBallingBrands()
     const index = list.findIndex((b) => b.id === brand.id)
@@ -218,11 +233,25 @@ export function saveBallingBrandConfig(brand: BallingBrand): BallingBrand[] {
         nextList = [...list, brand]
     }
     try {
-        localStorage.setItem(BALLING_CUSTOM_STORAGE_KEY, JSON.stringify(nextList))
+        const json = JSON.stringify(nextList)
+        localStorage.setItem(BALLING_CUSTOM_STORAGE_KEY, json)
+        api.put(`/settings/${API_BALLING_KEY}`, { value: json }).catch(() => {})
     } catch (err) {
         console.error('Erro ao salvar fórmula personalizada do Balling:', err)
     }
     return nextList
+}
+
+export function deleteCustomBallingBrand(brandId: string): BallingBrand[] {
+    const list = getStoredBallingBrands().filter((b) => b.id !== brandId)
+    try {
+        const json = JSON.stringify(list)
+        localStorage.setItem(BALLING_CUSTOM_STORAGE_KEY, json)
+        api.put(`/settings/${API_BALLING_KEY}`, { value: json }).catch(() => {})
+    } catch (err) {
+        console.error('Erro ao excluir fórmula do Balling:', err)
+    }
+    return list
 }
 
 export function resetBallingBrandConfig(brandId: string): BallingBrand[] {
@@ -234,6 +263,7 @@ export function resetBallingBrandConfig(brandId: string): BallingBrand[] {
 export function resetAllBallingBrands(): BallingBrand[] {
     try {
         localStorage.removeItem(BALLING_CUSTOM_STORAGE_KEY)
+        api.put(`/settings/${API_BALLING_KEY}`, { value: JSON.stringify(DEFAULT_BALLING_BRANDS) }).catch(() => {})
     } catch {}
     return DEFAULT_BALLING_BRANDS
 }

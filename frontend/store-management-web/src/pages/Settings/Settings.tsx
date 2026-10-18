@@ -21,7 +21,8 @@ import {
     Eye,
     EyeOff,
     Loader2,
-    TestTube2
+    TestTube2,
+    FlaskConical
 } from 'lucide-react'
 import {
     getPaymentDiscounts,
@@ -45,8 +46,9 @@ import {useAuth} from '../../contexts/AuthContext'
 import {useToast} from '../../contexts/ToastContext'
 import type {Operator, OperatorRole} from '../../types/auth'
 import {WaterParametersSettingsCard} from '../../components/settings/WaterParametersSettingsCard'
+import {BallingSettingsCard} from '../../components/settings/BallingSettingsCard'
 
-type SettingsTab = 'discounts' | 'stock-alerts' | 'water-params' | 'users'
+type SettingsTab = 'discounts' | 'stock-alerts' | 'water-params' | 'balling' | 'users'
 
 function Settings() {
     const {toast} = useToast()
@@ -55,7 +57,7 @@ function Settings() {
 
     const initialTab = searchParams.get('tab') as SettingsTab
     const [activeTab, setActiveTab] = useState<SettingsTab>(
-        ['discounts', 'stock-alerts', 'water-params', 'users'].includes(initialTab)
+        ['discounts', 'stock-alerts', 'water-params', 'balling', 'users'].includes(initialTab)
             ? initialTab
             : 'discounts'
     )
@@ -384,6 +386,19 @@ function Settings() {
 
                 <button
                     type="button"
+                    onClick={() => handleTabChange('balling')}
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        activeTab === 'balling'
+                            ? 'bg-sky-600 text-white shadow-xs'
+                            : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200'
+                    }`}
+                >
+                    <FlaskConical className="h-4 w-4" />
+                    <span>Fórmulas do Balling</span>
+                </button>
+
+                <button
+                    type="button"
                     onClick={() => handleTabChange('users')}
                     className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         activeTab === 'users'
@@ -626,6 +641,13 @@ function Settings() {
             {activeTab === 'water-params' && (
                 <div className="animate-in fade-in">
                     <WaterParametersSettingsCard />
+                </div>
+            )}
+
+            {/* TAB: Fórmulas do Balling */}
+            {activeTab === 'balling' && (
+                <div className="animate-in fade-in">
+                    <BallingSettingsCard />
                 </div>
             )}
 

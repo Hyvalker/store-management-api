@@ -125,6 +125,9 @@ export async function syncAllStoreSettings(): Promise<void> {
             if (response.data['WATER_PARAMETER_RULES']) {
                 localStorage.setItem('bamba_aqua_water_parameter_rules', response.data['WATER_PARAMETER_RULES'])
             }
+            if (response.data['BALLING_FORMULAS']) {
+                localStorage.setItem('bamba_aqua_balling_custom_brands_v1', response.data['BALLING_FORMULAS'])
+            }
         }
     } catch {
         // Fallback gracioso para localStorage caso o servidor esteja temporariamente inalcançável
