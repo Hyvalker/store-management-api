@@ -23,10 +23,7 @@ O Docker Compose irá:
 
 ### Acessos Locais:
 * **Frontend Web (Aplicação Principal):** [http://localhost](http://localhost) (ou [http://localhost:80](http://localhost:80))
-* **Swagger UI (Documentação da API):** [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) ou [http://localhost/swagger-ui/](http://localhost/swagger-ui/)
-* **Credenciais de Acesso Prontas:**
-  * **Administrador:** Usuário `admin` | Senha `admin123`
-  * **Operador Balcão:** Usuário `operador` | Senha `operador123`
+* **Credenciais de Acesso:** Definidas nas variáveis `INITIAL_SUPER_ADMIN_PASSWORD`, `INITIAL_ADMIN_PASSWORD` e `INITIAL_OPERATOR_PASSWORD` do seu arquivo `.env` local (usuários `admin`, `marcelo` e `operador`).
 
 ---
 
