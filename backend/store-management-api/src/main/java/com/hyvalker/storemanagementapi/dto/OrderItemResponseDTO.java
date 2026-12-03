@@ -3,6 +3,8 @@ package com.hyvalker.storemanagementapi.dto;
 import com.hyvalker.storemanagementapi.model.OrderItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
 
@@ -27,15 +29,25 @@ public class OrderItemResponseDTO {
     @Schema(description = "Subtotal do item, calculado por quantidade x preço unitário.", example = "299.80")
     private BigDecimal subtotal;
 
-
-
     public OrderItemResponseDTO (OrderItem orderItem) {
 
         this.productId = orderItem.getProduct().getId();
         this.productName = orderItem.getProduct().getName();
         this.quantity = orderItem.getQuantity();
         this.unitPrice = orderItem.getUnitPrice();
-        this.unitCost = orderItem.getUnitCost();
+        this.unitCost = isCurrentUserOperatorOnly() ? null : orderItem.getUnitCost();
         this.subtotal = orderItem.getSubtotal();
+    }
+
+    private static boolean isCurrentUserOperatorOnly() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            return false;
+        }
+        if (!auth.isAuthenticated() || auth.getAuthorities() == null || auth.getAuthorities().isEmpty()) {
+            return true;
+        }
+        return auth.getAuthorities().stream().noneMatch(a ->
+                "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

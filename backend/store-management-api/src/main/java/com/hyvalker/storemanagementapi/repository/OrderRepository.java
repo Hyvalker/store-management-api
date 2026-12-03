@@ -2,9 +2,11 @@ package com.hyvalker.storemanagementapi.repository;
 
 import com.hyvalker.storemanagementapi.dto.ProductSalesRankingDTO;
 import com.hyvalker.storemanagementapi.model.Order;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -47,7 +49,13 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
         oi.product.id,
         oi.product.name,
         SUM(oi.quantity),
-        SUM(oi.subtotal)
+        SUM(
+            CASE
+                WHEN oi.order.subtotalPrice IS NOT NULL AND oi.order.subtotalPrice > 0
+                THEN (oi.subtotal * oi.order.totalPrice) / oi.order.subtotalPrice
+                ELSE oi.subtotal * (100 - COALESCE(oi.order.discountPercentage, 0)) / 100
+            END
+        )
         )
         FROM OrderItem oi
         WHERE oi.order.status = com.hyvalker.storemanagementapi.model.OrderStatus.PAID
@@ -67,14 +75,26 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
         oi.product.id,
         oi.product.name,
         SUM(oi.quantity),
-        SUM(oi.subtotal)
+        SUM(
+            CASE
+                WHEN oi.order.subtotalPrice IS NOT NULL AND oi.order.subtotalPrice > 0
+                THEN (oi.subtotal * oi.order.totalPrice) / oi.order.subtotalPrice
+                ELSE oi.subtotal * (100 - COALESCE(oi.order.discountPercentage, 0)) / 100
+            END
+        )
         )
         FROM OrderItem oi
         WHERE oi.order.status = com.hyvalker.storemanagementapi.model.OrderStatus.PAID
         AND oi.order.createdAt >= :from
         AND oi.order.createdAt <= :to
         GROUP BY oi.product.id, oi.product.name
-        ORDER BY SUM(oi.subtotal) DESC
+        ORDER BY SUM(
+            CASE
+                WHEN oi.order.subtotalPrice IS NOT NULL AND oi.order.subtotalPrice > 0
+                THEN (oi.subtotal * oi.order.totalPrice) / oi.order.subtotalPrice
+                ELSE oi.subtotal * (100 - COALESCE(oi.order.discountPercentage, 0)) / 100
+            END
+        ) DESC
     """)
     List<ProductSalesRankingDTO> findTopRevenueProducts(
             @Param("from") LocalDateTime from,
@@ -92,6 +112,11 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Override
     @EntityGraph(attributePaths = {"customer", "items", "items.product"})
     Optional<Order> findById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"customer", "items", "items.product"})
+    @Query("SELECT o FROM Order o WHERE o.id = :id")
+    Optional<Order> findByIdWithLock(@Param("id") Long id);
 
     @EntityGraph(attributePaths = {"customer", "items", "items.product"})
     List<Order> findByCustomerIdOrderByCreatedAtDesc(Long customerId);

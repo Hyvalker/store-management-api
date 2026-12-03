@@ -18,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -510,6 +511,157 @@ class OrderServiceTest {
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getId()).isEqualTo(401L);
         verify(orderRepository).findByCustomerIdAndCreatedAtBetweenOrderByCreatedAtDesc(customerId, from, to);
+    }
+
+    @Test
+    @DisplayName("Deve permitir que ADMIN aplique valor manual na venda concluída derivando desconto e percentual")
+    void shouldAllowAdminToCreatePaidOrderWithManualTotalPrice() {
+        Product product = createValidProduct(1L, "Coral Torch", 10, BigDecimal.valueOf(60), BigDecimal.valueOf(75));
+
+        CreateOrderItemRequest item = new CreateOrderItemRequest();
+        item.setProductId(1L);
+        item.setQuantity(2); // Subtotal = 150.00
+
+        CreateOrderRequest request = new CreateOrderRequest();
+        request.setCustomerName("Cliente VIP");
+        request.setItems(List.of(item));
+        request.setPaymentMethod(PaymentMethod.PIX);
+        request.setPaid(true);
+        request.setManualTotalPrice(BigDecimal.valueOf(120.00)); // Desconto = 30.00 (20.00%)
+
+        when(productRepository.findByIdWithLock(1L)).thenReturn(Optional.of(product));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> {
+            Order o = inv.getArgument(0);
+            o.setId(600L);
+            return o;
+        });
+
+        OrderResponseDTO response = orderService.createOrder(request, true);
+
+        assertThat(response.getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(response.getSubtotalPrice()).isEqualByComparingTo("150.00");
+        assertThat(response.getDiscountAmount()).isEqualByComparingTo("30.00");
+        assertThat(response.getDiscountPercentage()).isEqualByComparingTo("20.00");
+        assertThat(response.getTotalPrice()).isEqualByComparingTo("120.00");
+        assertThat(response.getManualPriceOverride()).isTrue();
+        assertThat(product.getQuantity()).isEqualTo(8);
+        verify(stockMovementService).createMovement(eq(product), eq(2), eq(StockMovementType.SALE));
+    }
+
+    @Test
+    @DisplayName("Deve bloquear Operador comum ao tentar definir valor manual na criação do pedido")
+    void shouldRejectOperatorAttemptingManualTotalPriceOnCreate() {
+        CreateOrderItemRequest item = new CreateOrderItemRequest();
+        item.setProductId(1L);
+        item.setQuantity(1);
+
+        CreateOrderRequest request = new CreateOrderRequest();
+        request.setItems(List.of(item));
+        request.setPaymentMethod(PaymentMethod.MONEY);
+        request.setPaid(true);
+        request.setManualTotalPrice(BigDecimal.valueOf(120.00));
+
+        assertThatThrownBy(() -> orderService.createOrder(request, false))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("Somente administradores");
+
+        verifyNoInteractions(productRepository, orderRepository, stockMovementService);
+    }
+
+    @Test
+    @DisplayName("Deve falhar se ADMIN informar valor manual superior ao subtotal dos itens")
+    void shouldFailWhenManualTotalPriceExceedsSubtotal() {
+        Product product = createValidProduct(1L, "Substrato", 10, BigDecimal.valueOf(40), BigDecimal.valueOf(150));
+
+        CreateOrderItemRequest item = new CreateOrderItemRequest();
+        item.setProductId(1L);
+        item.setQuantity(1);
+
+        CreateOrderRequest request = new CreateOrderRequest();
+        request.setItems(List.of(item));
+        request.setPaymentMethod(PaymentMethod.CREDIT);
+        request.setPaid(true);
+        request.setManualTotalPrice(BigDecimal.valueOf(160.00));
+
+        when(productRepository.findByIdWithLock(1L)).thenReturn(Optional.of(product));
+
+        assertThatThrownBy(() -> orderService.createOrder(request, true))
+                .isInstanceOf(InvalidOrderException.class)
+                .hasMessageContaining("superior ao subtotal");
+
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve falhar se ADMIN informar valor manual negativo ou em pedido pendente")
+    void shouldFailWhenManualTotalPriceIsNegativeOrOrderIsPending() {
+        CreateOrderItemRequest item = new CreateOrderItemRequest();
+        item.setProductId(1L);
+        item.setQuantity(1);
+
+        CreateOrderRequest negativeReq = new CreateOrderRequest();
+        negativeReq.setItems(List.of(item));
+        negativeReq.setPaymentMethod(PaymentMethod.PIX);
+        negativeReq.setPaid(true);
+        negativeReq.setManualTotalPrice(BigDecimal.valueOf(-10.00));
+
+        assertThatThrownBy(() -> orderService.createOrder(negativeReq, true))
+                .isInstanceOf(InvalidOrderException.class)
+                .hasMessageContaining("não pode ser negativo");
+
+        CreateOrderRequest pendingReq = new CreateOrderRequest();
+        pendingReq.setItems(List.of(item));
+        pendingReq.setPaid(false);
+        pendingReq.setManualTotalPrice(BigDecimal.valueOf(100.00));
+
+        assertThatThrownBy(() -> orderService.createOrder(pendingReq, true))
+                .isInstanceOf(InvalidOrderException.class)
+                .hasMessageContaining("vendas concluídas");
+    }
+
+    @Test
+    @DisplayName("Deve permitir que ADMIN quite pedido pendente informando valor manual")
+    void shouldAllowAdminToPayPendingOrderWithManualTotalPrice() {
+        Product product = createValidProduct(1L, "Luminária LED", 5, BigDecimal.valueOf(400), BigDecimal.valueOf(1000));
+
+        Order order = new Order();
+        order.setId(700L);
+        order.setStatus(OrderStatus.PENDING);
+        order.setSubtotalPrice(BigDecimal.valueOf(1000.00));
+        order.setTotalPrice(BigDecimal.valueOf(1000.00));
+
+        OrderItem orderItem = new OrderItem();
+        orderItem.setOrder(order);
+        orderItem.setProduct(product);
+        orderItem.setQuantity(1);
+        orderItem.setUnitPrice(BigDecimal.valueOf(1000.00));
+        orderItem.setSubtotal(BigDecimal.valueOf(1000.00));
+        order.getItems().add(orderItem);
+
+        when(orderRepository.findById(700L)).thenReturn(Optional.of(order));
+        when(productRepository.findByIdWithLock(1L)).thenReturn(Optional.of(product));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponseDTO response = orderService.payOrder(700L, PaymentMethod.DEBIT, null, BigDecimal.valueOf(850.00), true);
+
+        assertThat(response.getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(response.getPaymentMethod()).isEqualTo(PaymentMethod.DEBIT);
+        assertThat(response.getSubtotalPrice()).isEqualByComparingTo("1000.00");
+        assertThat(response.getDiscountAmount()).isEqualByComparingTo("150.00");
+        assertThat(response.getDiscountPercentage()).isEqualByComparingTo("15.00");
+        assertThat(response.getTotalPrice()).isEqualByComparingTo("850.00");
+        assertThat(response.getManualPriceOverride()).isTrue();
+        assertThat(product.getQuantity()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("Deve bloquear Operador comum ao tentar quitar pedido pendente com valor manual")
+    void shouldRejectOperatorAttemptingManualTotalPriceOnPayOrder() {
+        assertThatThrownBy(() -> orderService.payOrder(700L, PaymentMethod.PIX, null, BigDecimal.valueOf(850.00), false))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("Somente administradores");
+
+        verifyNoInteractions(orderRepository, productRepository, stockMovementService);
     }
 
     @Test

@@ -30,6 +30,9 @@ public class Order {
 
     private BigDecimal totalPrice;
 
+    @Column(name = "manual_price_override")
+    private Boolean manualPriceOverride = false;
+
     @Enumerated(EnumType.STRING)
     private PaymentMethod paymentMethod;
 

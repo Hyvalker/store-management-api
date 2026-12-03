@@ -7,12 +7,15 @@ import {
     CheckCircle2,
     AlertCircle,
     DollarSign,
-    Receipt
+    Receipt,
+    ShieldCheck,
+    RotateCcw
 } from 'lucide-react'
 import {payOrder} from '../../services/orderService'
 import type {OrderResponse} from '../../types/order'
-import type {PaymentDiscountSettings} from '../../services/settingsService'
+import {applyPriceRounding, type PaymentDiscountSettings} from '../../services/settingsService'
 import {useToast} from '../../contexts/ToastContext'
+import {useAuth} from '../../contexts/AuthContext'
 
 type PaymentMethodKey = 'pix' | 'money' | 'debit' | 'credit'
 
@@ -39,13 +42,18 @@ export default function PayPendingOrderModal({
     onPaid,
 }: PayPendingOrderModalProps) {
     const {toast} = useToast()
+    const {isAdmin} = useAuth()
     const [selectedMethod, setSelectedMethod] = useState<PaymentMethodKey | null>('pix')
+    const [useManualTotal, setUseManualTotal] = useState(false)
+    const [manualTotalInput, setManualTotalInput] = useState('')
     const [submitting, setSubmitting] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
     useEffect(() => {
         if (isOpen && order) {
             setSelectedMethod('pix')
+            setUseManualTotal(false)
+            setManualTotalInput('')
             setError(null)
         }
     }, [isOpen, order])
@@ -53,16 +61,67 @@ export default function PayPendingOrderModal({
     if (!isOpen || !order) return null
 
     const grossAmount = Number(
-        order.subtotalPrice ?? Number(order.totalPrice || 0) + Number(order.discountAmount || 0)
+        Number(
+            order.subtotalPrice ?? Number(order.totalPrice || 0) + Number(order.discountAmount || 0)
+        ).toFixed(2)
     )
-    const discountPct = selectedMethod ? Number(paymentDiscounts[selectedMethod] || 0) : 0
-    const discountAmount = Number(((grossAmount * discountPct) / 100).toFixed(2))
-    const finalTotal = Math.max(0, grossAmount - discountAmount)
+    const autoDiscountPct = selectedMethod ? Number(paymentDiscounts[selectedMethod] || 0) : 0
+    const rawAutoDiscount = (grossAmount * autoDiscountPct) / 100
+    const autoFinalTotal = Math.max(
+        0,
+        applyPriceRounding(grossAmount - rawAutoDiscount, paymentDiscounts.rounding)
+    )
+
+    const isManualActive = isAdmin && useManualTotal
+    const normalizedManualStr = manualTotalInput.trim().replace(',', '.')
+    const parsedManualTotal =
+        normalizedManualStr !== '' && Number.isFinite(Number(normalizedManualStr))
+            ? Number(Number(normalizedManualStr).toFixed(2))
+            : null
+
+    let manualTotalError: string | null = null
+    if (isManualActive) {
+        if (normalizedManualStr === '') {
+            manualTotalError = 'Informe o valor final desejado para quitar o pedido.'
+        } else if (parsedManualTotal === null) {
+            manualTotalError = 'Valor inválido. Use apenas números (ex: 120,00).'
+        } else if (parsedManualTotal < 0) {
+            manualTotalError = 'O valor manual não pode ser negativo.'
+        } else if (parsedManualTotal > grossAmount) {
+            manualTotalError = `O valor manual não pode ser superior ao valor bruto (R$ ${grossAmount.toFixed(2)}).`
+        }
+    }
+
+    const finalTotal =
+        isManualActive && parsedManualTotal !== null && !manualTotalError
+            ? parsedManualTotal
+            : autoFinalTotal
+    const discountAmount = Math.max(0, Number((grossAmount - finalTotal).toFixed(2)))
+    const discountPct = isManualActive
+        ? grossAmount > 0
+            ? Number(((discountAmount / grossAmount) * 100).toFixed(2))
+            : 0
+        : autoDiscountPct
+
+    function handleToggleManualTotal(enabled: boolean) {
+        if (!isAdmin) return
+        setUseManualTotal(enabled)
+        if (enabled) {
+            setManualTotalInput(autoFinalTotal.toFixed(2))
+        } else {
+            setManualTotalInput('')
+        }
+        setError(null)
+    }
 
     async function handleConfirmPayment() {
         if (!order) return
         if (!selectedMethod) {
             setError('Selecione a forma de pagamento para liquidar o pedido.')
+            return
+        }
+        if (isManualActive && (manualTotalError || parsedManualTotal === null)) {
+            setError(manualTotalError || 'Informe um valor manual válido para quitar o pedido.')
             return
         }
 
@@ -71,11 +130,17 @@ export default function PayPendingOrderModal({
 
         try {
             const methodUpper = selectedMethod.toUpperCase()
-            const updated = await payOrder(order.id, methodUpper, discountPct)
-            const discountNote =
-                discountPct > 0
-                    ? ` (${PAYMENT_LABELS[selectedMethod]} com ${discountPct}% OFF)`
-                    : ` (${PAYMENT_LABELS[selectedMethod]})`
+            const updated = await payOrder(
+                order.id,
+                methodUpper,
+                isManualActive ? undefined : autoDiscountPct,
+                isManualActive && parsedManualTotal !== null ? parsedManualTotal : undefined
+            )
+            const discountNote = isManualActive
+                ? ` (${PAYMENT_LABELS[selectedMethod]} • Valor Manual)`
+                : autoDiscountPct > 0
+                ? ` (${PAYMENT_LABELS[selectedMethod]} com ${autoDiscountPct}% OFF)`
+                : ` (${PAYMENT_LABELS[selectedMethod]})`
             toast.success(
                 `Pagamento do pedido #${order.id} confirmado! Valor recebido: R$ ${Number(updated.totalPrice).toFixed(2)}${discountNote}`,
                 'Pagamento Liquidado'
@@ -177,7 +242,13 @@ export default function PayPendingOrderModal({
                                         </div>
                                         <div className="flex items-center justify-between text-[11px]">
                                             {pm.rate > 0 ? (
-                                                <span className="font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-md">
+                                                <span
+                                                    className={`font-bold px-1.5 py-0.5 rounded-md ${
+                                                        isManualActive
+                                                            ? 'text-slate-400 bg-slate-200/70 line-through'
+                                                            : 'text-emerald-700 bg-emerald-100'
+                                                    }`}
+                                                >
                                                     -{pm.rate}% OFF
                                                 </span>
                                             ) : (
@@ -189,6 +260,74 @@ export default function PayPendingOrderModal({
                             })}
                         </div>
                     </div>
+
+                    {/* Admin-Only Manual Price Override */}
+                    {isAdmin && (
+                        <div
+                            className={`rounded-xl border p-3 transition-all space-y-2.5 ${
+                                isManualActive
+                                    ? 'bg-amber-50/70 border-amber-300'
+                                    : 'bg-slate-50/80 border-slate-200'
+                            }`}
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                                    <input
+                                        type="checkbox"
+                                        checked={isManualActive}
+                                        onChange={(e) => handleToggleManualTotal(e.target.checked)}
+                                        className="h-3.5 w-3.5 rounded text-amber-600 focus:ring-amber-500 cursor-pointer"
+                                    />
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                                        <ShieldCheck className="h-3.5 w-3.5 text-amber-600" />
+                                        <span>Definir valor manual (Admin)</span>
+                                    </span>
+                                </label>
+                                {isManualActive && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleToggleManualTotal(false)}
+                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                                    >
+                                        <RotateCcw className="h-3 w-3" />
+                                        <span>Automático</span>
+                                    </button>
+                                )}
+                            </div>
+
+                            {isManualActive && (
+                                <div className="space-y-2 pt-1 border-t border-amber-200/80">
+                                    <div className="relative">
+                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">
+                                            R$
+                                        </span>
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={manualTotalInput}
+                                            onChange={(e) => {
+                                                const sanitized = e.target.value.replace(/[^0-9.,]/g, '')
+                                                setManualTotalInput(sanitized)
+                                            }}
+                                            placeholder={grossAmount.toFixed(2)}
+                                            aria-label="Valor manual para quitação"
+                                            className={`w-full pl-9 pr-3 py-2 bg-white border rounded-xl text-sm font-mono font-bold text-slate-900 focus:outline-hidden ${
+                                                manualTotalError
+                                                    ? 'border-rose-400 focus:border-rose-500'
+                                                    : 'border-amber-300 focus:border-amber-500'
+                                            }`}
+                                        />
+                                    </div>
+                                    {manualTotalError && (
+                                        <p className="text-[11px] font-semibold text-rose-700 flex items-center gap-1">
+                                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                            <span>{manualTotalError}</span>
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* Financial Summary */}
                     <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
@@ -202,10 +341,13 @@ export default function PayPendingOrderModal({
                             </span>
                         </div>
 
-                        {selectedMethod && discountPct > 0 && (
+                        {((isManualActive && !manualTotalError && discountAmount > 0) ||
+                            (!isManualActive && selectedMethod && discountPct > 0)) && (
                             <div className="flex items-center justify-between text-emerald-700 font-semibold border-b border-slate-200 pb-2">
                                 <span>
-                                    Desconto {PAYMENT_LABELS[selectedMethod]} (-{discountPct}%):
+                                    {isManualActive
+                                        ? `Desconto Manual (-${discountPct.toFixed(2)}%):`
+                                        : `Desconto ${selectedMethod ? PAYMENT_LABELS[selectedMethod] : ''} (-${discountPct}%):`}
                                 </span>
                                 <span className="font-mono">- R$ {discountAmount.toFixed(2)}</span>
                             </div>
@@ -213,9 +355,16 @@ export default function PayPendingOrderModal({
 
                         <div className="flex items-center justify-between pt-1">
                             <div>
-                                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                                    Total Final a Receber
-                                </p>
+                                <div className="flex items-center gap-1.5">
+                                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                                        Total Final a Receber
+                                    </p>
+                                    {isManualActive && (
+                                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                                            Manual
+                                        </span>
+                                    )}
+                                </div>
                                 {selectedMethod && (
                                     <p className="text-[11px] text-emerald-700 font-semibold">
                                         Via {PAYMENT_LABELS[selectedMethod]}
@@ -223,7 +372,7 @@ export default function PayPendingOrderModal({
                                 )}
                             </div>
                             <div className="text-right">
-                                {discountPct > 0 && (
+                                {discountAmount > 0 && !manualTotalError && (
                                     <p className="text-[11px] text-slate-400 line-through font-mono">
                                         R$ {grossAmount.toFixed(2)}
                                     </p>
@@ -246,7 +395,7 @@ export default function PayPendingOrderModal({
                         </button>
                         <button
                             type="button"
-                            disabled={submitting || !selectedMethod}
+                            disabled={submitting || !selectedMethod || (isManualActive && Boolean(manualTotalError))}
                             onClick={handleConfirmPayment}
                             className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all disabled:opacity-50 cursor-pointer"
                         >

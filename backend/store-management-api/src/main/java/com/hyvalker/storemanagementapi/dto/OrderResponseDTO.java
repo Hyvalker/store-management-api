@@ -29,6 +29,9 @@ public class OrderResponseDTO {
     @Schema(description = "Valor total líquido a pagar do pedido.", example = "299.80")
     private BigDecimal totalPrice;
 
+    @Schema(description = "Indica se o valor total da venda foi definido manualmente por um administrador.", example = "false")
+    private Boolean manualPriceOverride;
+
     @Schema(description = "Forma de pagamento utilizada no pedido.", example = "PIX")
     private PaymentMethod paymentMethod;
 
@@ -56,6 +59,7 @@ public class OrderResponseDTO {
         this.discountPercentage = order.getDiscountPercentage() != null ? order.getDiscountPercentage() : BigDecimal.ZERO;
         this.discountAmount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
         this.totalPrice = order.getTotalPrice();
+        this.manualPriceOverride = Boolean.TRUE.equals(order.getManualPriceOverride());
         this.paymentMethod = order.getPaymentMethod();
         this.createdAt = order.getCreatedAt();
         this.status = order.getStatus();

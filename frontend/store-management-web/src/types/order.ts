@@ -10,6 +10,7 @@ export interface CreateOrderRequest {
     customerName?: string | null
     items: CreateOrderItemRequest[]
     discountPercentage?: number | null
+    manualTotalPrice?: number | null
     paymentMethod?: PaymentMethod | null
     paid?: boolean | null
 }
@@ -30,6 +31,7 @@ export interface OrderResponse {
     discountPercentage?: number
     discountAmount?: number
     totalPrice: number
+    manualPriceOverride?: boolean
     paymentMethod?: PaymentMethod | null
     createdAt: string
     status: OrderStatus
