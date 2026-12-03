@@ -3,4 +3,6 @@ dist/
 .idea/
 .git/
 *.log
-.env.local
+.env
+.env.*
+
