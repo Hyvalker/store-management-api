@@ -5,6 +5,7 @@ export interface User {
     address?: string | null
     phoneNumber?: string | null
     active?: boolean
+    portalToken?: string | null
 }
 
 export interface CreateUserRequest {

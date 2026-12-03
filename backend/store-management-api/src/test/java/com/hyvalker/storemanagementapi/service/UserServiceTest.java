@@ -192,11 +192,13 @@ class UserServiceTest {
         u.setActive(true);
 
         when(userRepository.findById(5L)).thenReturn(Optional.of(u));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Optional<UserResponseDTO> result = userService.findById(5L);
 
         assertThat(result).isPresent();
         assertThat(result.get().getName()).isEqualTo("Marcos");
+        assertThat(result.get().getPortalToken()).isNotBlank();
     }
 
     @Test

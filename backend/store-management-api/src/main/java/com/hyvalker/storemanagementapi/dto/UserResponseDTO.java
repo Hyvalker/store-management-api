@@ -25,6 +25,9 @@ public class UserResponseDTO {
     @Schema(description = "Indica se o cliente está ativo no sistema.", example = "true")
     private Boolean active;
 
+    @Schema(description = "Token de acesso exclusivo para o portal do cliente (PWA / Meu Aquário).", example = "9b1deb4d3b7d4bad9bdd2b0d7b3dcb6d")
+    private String portalToken;
+
     public UserResponseDTO(User user) {
         this.id = user.getId();
         this.name = user.getName();
@@ -32,5 +35,6 @@ public class UserResponseDTO {
         this.address = user.getAddress();
         this.phoneNumber = user.getPhoneNumber();
         this.active = user.getActive();
+        this.portalToken = user.getPortalToken();
     }
 }
