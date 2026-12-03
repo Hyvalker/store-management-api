@@ -13,6 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Serviço de regras de negócio para comunicação interna da equipe da loja:
+ * anotações gerais, solicitações de foto oficial de catálogo e sugestões de itens.
+ */
 @Service
 @Transactional
 public class SystemNoteService {
@@ -23,6 +27,13 @@ public class SystemNoteService {
         this.systemNoteRepository = systemNoteRepository;
     }
 
+    /**
+     * Lista as anotações do sistema com base em filtros opcionais de status e tipo.
+     *
+     * @param status Status desejado (PENDING ou RESOLVED).
+     * @param type   Tipo de anotação desejado.
+     * @return Lista de anotações em ordem cronológica decrescente.
+     */
     @Transactional(readOnly = true)
     public List<SystemNoteResponseDTO> listNotes(NoteStatus status, NoteType type) {
         List<SystemNote> list;
@@ -38,6 +49,13 @@ public class SystemNoteService {
         return list.stream().map(SystemNoteResponseDTO::new).toList();
     }
 
+    /**
+     * Cria um novo registro de anotação com autoria vinculada ao operador conectado.
+     *
+     * @param dto               Dados da anotação.
+     * @param authenticatedUser Nome de usuário do operador logado.
+     * @return DTO com a anotação salva.
+     */
     public SystemNoteResponseDTO createNote(CreateSystemNoteDTO dto, String authenticatedUser) {
         String author = (authenticatedUser != null && !authenticatedUser.isBlank())
                 ? authenticatedUser
@@ -58,6 +76,14 @@ public class SystemNoteService {
         return new SystemNoteResponseDTO(saved);
     }
 
+    /**
+     * Conclui e encerra uma anotação pendente, marcando data/hora e o operador responsável.
+     *
+     * @param id         Identificador da anotação.
+     * @param resolvedBy Nome do operador responsável pelo encerramento.
+     * @return DTO da anotação resolvida.
+     * @throws SystemNoteNotFoundException Se a anotação não existir.
+     */
     public SystemNoteResponseDTO resolveNote(Long id, String resolvedBy) {
         SystemNote note = systemNoteRepository.findById(id)
                 .orElseThrow(() -> new SystemNoteNotFoundException("Anotação não encontrada com ID: " + id));
@@ -69,6 +95,13 @@ public class SystemNoteService {
         return new SystemNoteResponseDTO(systemNoteRepository.save(note));
     }
 
+    /**
+     * Reabre uma anotação encerrada, voltando seu status para PENDING.
+     *
+     * @param id Identificador da anotação.
+     * @return DTO da anotação reaberta.
+     * @throws SystemNoteNotFoundException Se a anotação não existir.
+     */
     public SystemNoteResponseDTO reopenNote(Long id) {
         SystemNote note = systemNoteRepository.findById(id)
                 .orElseThrow(() -> new SystemNoteNotFoundException("Anotação não encontrada com ID: " + id));
@@ -80,6 +113,12 @@ public class SystemNoteService {
         return new SystemNoteResponseDTO(systemNoteRepository.save(note));
     }
 
+    /**
+     * Exclui permanentemente uma anotação do banco de dados.
+     *
+     * @param id Identificador da anotação.
+     * @throws SystemNoteNotFoundException Se a anotação não existir.
+     */
     public void deleteNote(Long id) {
         if (!systemNoteRepository.existsById(id)) {
             throw new SystemNoteNotFoundException("Anotação não encontrada com ID: " + id);
@@ -87,6 +126,11 @@ public class SystemNoteService {
         systemNoteRepository.deleteById(id);
     }
 
+    /**
+     * Retorna a quantidade total de anotações com status PENDING no sistema.
+     *
+     * @return Total numérico de pendências em aberto.
+     */
     @Transactional(readOnly = true)
     public long getPendingCount() {
         return systemNoteRepository.countByStatus(NoteStatus.PENDING);

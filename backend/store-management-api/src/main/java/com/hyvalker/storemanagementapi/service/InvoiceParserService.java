@@ -12,6 +12,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
@@ -24,12 +25,25 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Serviço de processamento e extração de dados fiscais a partir de notas de fornecedor.
+ * <p>
+ * Suporta o XML oficial da NF-e (layout SEFAZ Brasil) e extração textual via Apache PDFBox
+ * de representações impressas de DANFE em PDF.
+ */
 @Slf4j
 @Service
 public class InvoiceParserService {
 
     private static final DateTimeFormatter BR_DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
+    /**
+     * Analisa o arquivo de nota fiscal recebido e despacha para o parser especializado (XML ou PDF).
+     *
+     * @param file Arquivo binário enviado via upload.
+     * @return DTO com as informações extraídas da nota fiscal.
+     * @throws IllegalArgumentException Se o arquivo for nulo, vazio ou de formato desconhecido.
+     */
     public ParsedInvoiceDTO parse(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("O arquivo enviado está vazio.");
@@ -48,14 +62,21 @@ public class InvoiceParserService {
             } else {
                 throw new IllegalArgumentException("Formato de arquivo não suportado. Envie um arquivo XML ou PDF.");
             }
+        } catch (IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Erro ao analisar arquivo de nota fiscal: {}", fileName, e);
-            throw new RuntimeException("Falha ao analisar o arquivo: " + e.getMessage(), e);
+            throw new IllegalArgumentException("Falha ao analisar o arquivo: verifique se é um XML ou PDF válido.", e);
         }
     }
 
     /**
      * Extrai os dados diretamente do XML oficial da NF-e (layout nacional padrão SEFAZ).
+     *
+     * @param bytes    Bytes do conteúdo XML.
+     * @param fileName Nome do arquivo.
+     * @return DTO com fornecedor, chave, totais e itens da compra.
+     * @throws Exception Se ocorrer erro de parsing no documento DOM.
      */
     public ParsedInvoiceDTO parseXml(byte[] bytes, String fileName) throws Exception {
         // Sanitização defensiva: substitui '&' avulsos que não sejam entidades XML válidas
@@ -64,7 +85,13 @@ public class InvoiceParserService {
         byte[] sanitizedBytes = sanitizedXml.getBytes(StandardCharsets.UTF_8);
 
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        factory.setXIncludeAware(false);
+        factory.setExpandEntityReferences(false);
         factory.setNamespaceAware(true);
         DocumentBuilder builder = factory.newDocumentBuilder();
         Document doc = builder.parse(new ByteArrayInputStream(sanitizedBytes));
@@ -162,6 +189,11 @@ public class InvoiceParserService {
 
     /**
      * Extrai os dados do texto do PDF do DANFE usando Apache PDFBox e padrões regex.
+     *
+     * @param bytes    Bytes do documento PDF.
+     * @param fileName Nome do arquivo original.
+     * @return DTO com chave, CNPJ, número e emitente extraídos.
+     * @throws Exception Se houver falha de decodificação no PDFBox.
      */
     public ParsedInvoiceDTO parsePdf(byte[] bytes, String fileName) throws Exception {
         ParsedInvoiceDTO dto = new ParsedInvoiceDTO();

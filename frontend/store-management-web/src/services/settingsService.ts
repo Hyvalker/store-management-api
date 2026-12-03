@@ -1,10 +1,13 @@
 import {api} from './api'
 
+export type PriceRoundingRule = 'none' | '5cents' | '10cents'
+
 export interface PaymentDiscountSettings {
     pix: number
     money: number
     debit: number
     credit: number
+    rounding?: PriceRoundingRule
 }
 
 const SETTINGS_KEY = 'bamba_aqua_payment_discounts'
@@ -15,6 +18,26 @@ const DEFAULT_SETTINGS: PaymentDiscountSettings = {
     money: 5,
     debit: 0,
     credit: 0,
+    rounding: 'none',
+}
+
+/**
+ * Aplica regra de arredondamento comercial a um determinado preço.
+ * - 'none': Mantém o valor com 2 casas decimais exatas (ex: 89.77).
+ * - '5cents': Arredonda para múltiplos de 5 centavos mais próximos (ex: 89.77 -> 89.75).
+ * - '10cents': Arredonda para múltiplos de 10 centavos mais próximos (ex: 89.77 -> 89.80).
+ */
+export function applyPriceRounding(price: number, rule?: PriceRoundingRule): number {
+    if (!rule || rule === 'none') {
+        return Number(price.toFixed(2))
+    }
+    if (rule === '5cents') {
+        return Number((Math.round(price * 20) / 20).toFixed(2))
+    }
+    if (rule === '10cents') {
+        return Number((Math.round(price * 10) / 10).toFixed(2))
+    }
+    return Number(price.toFixed(2))
 }
 
 export function getPaymentDiscounts(): PaymentDiscountSettings {
@@ -109,6 +132,55 @@ export async function saveStockAlertSettings(settings: StockAlertSettings): Prom
     }
 }
 
+export interface StoreInfoSettings {
+    whatsapp: string
+    storeName: string
+}
+
+const STORE_INFO_KEY = 'bamba_aqua_store_info'
+export const API_STORE_INFO_KEY = 'STORE_INFO'
+
+const DEFAULT_STORE_INFO: StoreInfoSettings = {
+    whatsapp: '21999999999',
+    storeName: 'Bamba Aqua',
+}
+
+export function getStoreInfoSettings(): StoreInfoSettings {
+    const saved = localStorage.getItem(STORE_INFO_KEY)
+    if (!saved) return DEFAULT_STORE_INFO
+    try {
+        return {...DEFAULT_STORE_INFO, ...JSON.parse(saved)}
+    } catch {
+        return DEFAULT_STORE_INFO
+    }
+}
+
+export async function fetchStoreInfoSettings(): Promise<StoreInfoSettings> {
+    try {
+        const response = await api.get<{key: string; value: string}>(`/settings/${API_STORE_INFO_KEY}`)
+        if (response.data && response.data.value) {
+            const parsed = JSON.parse(response.data.value)
+            const settings = {...DEFAULT_STORE_INFO, ...parsed}
+            localStorage.setItem(STORE_INFO_KEY, JSON.stringify(settings))
+            return settings
+        }
+    } catch {
+        // Fallback to local
+    }
+    return getStoreInfoSettings()
+}
+
+export async function saveStoreInfoSettings(settings: StoreInfoSettings): Promise<void> {
+    localStorage.setItem(STORE_INFO_KEY, JSON.stringify(settings))
+    try {
+        await api.put(`/settings/${API_STORE_INFO_KEY}`, {
+            value: JSON.stringify(settings)
+        })
+    } catch (e) {
+        console.warn('Falha ao sincronizar dados da loja com o servidor, mantido em cache local:', e)
+    }
+}
+
 /**
  * Carrega todas as configurações do servidor e sincroniza no cache local (localStorage)
  */
@@ -116,6 +188,9 @@ export async function syncAllStoreSettings(): Promise<void> {
     try {
         const response = await api.get<Record<string, string>>('/settings')
         if (response.data) {
+            if (response.data[API_STORE_INFO_KEY]) {
+                localStorage.setItem(STORE_INFO_KEY, response.data[API_STORE_INFO_KEY])
+            }
             if (response.data[API_DISCOUNTS_KEY]) {
                 localStorage.setItem(SETTINGS_KEY, response.data[API_DISCOUNTS_KEY])
             }

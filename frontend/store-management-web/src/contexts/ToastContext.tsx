@@ -12,10 +12,10 @@ export interface ToastItem {
 
 interface ToastContextValue {
     toast: {
-        success: (message: string, title?: string) => void
-        error: (message: string, title?: string) => void
-        info: (message: string, title?: string) => void
-        warning: (message: string, title?: string) => void
+        success: (message: string, title?: string, duration?: number) => void
+        error: (message: string, title?: string, duration?: number) => void
+        info: (message: string, title?: string, duration?: number) => void
+        warning: (message: string, title?: string, duration?: number) => void
     }
     removeToast: (id: string) => void
 }
@@ -29,23 +29,22 @@ export function ToastProvider({children}: {children: React.ReactNode}) {
         setToasts((prev) => prev.filter((t) => t.id !== id))
     }, [])
 
-    const addToast = useCallback((type: ToastType, message: string, title?: string) => {
+    const addToast = useCallback((type: ToastType, message: string, title?: string, duration = 4500) => {
         const id = Math.random().toString(36).substring(2, 9) + Date.now().toString(36)
         const newToast: ToastItem = {id, type, message, title}
 
         setToasts((prev) => [...prev, newToast])
 
-        // Auto remove after 4.2 seconds
         setTimeout(() => {
             removeToast(id)
-        }, 8000)
+        }, Math.max(1000, duration))
     }, [removeToast])
 
     const toast = {
-        success: useCallback((message: string, title?: string) => addToast('success', message, title), [addToast]),
-        error: useCallback((message: string, title?: string) => addToast('error', message, title), [addToast]),
-        info: useCallback((message: string, title?: string) => addToast('info', message, title), [addToast]),
-        warning: useCallback((message: string, title?: string) => addToast('warning', message, title), [addToast]),
+        success: useCallback((message: string, title?: string, duration?: number) => addToast('success', message, title, duration), [addToast]),
+        error: useCallback((message: string, title?: string, duration?: number) => addToast('error', message, title, duration), [addToast]),
+        info: useCallback((message: string, title?: string, duration?: number) => addToast('info', message, title, duration), [addToast]),
+        warning: useCallback((message: string, title?: string, duration?: number) => addToast('warning', message, title, duration), [addToast]),
     }
 
     return (

@@ -98,7 +98,7 @@ class SupplierInvoiceServiceTest {
     @DisplayName("Deve salvar uma nota fiscal no repositório com sucesso")
     void shouldSaveInvoiceSuccessfully() throws IOException {
         MockMultipartFile file = new MockMultipartFile(
-                "file", "danfe.pdf", "application/pdf", "DUMMY_PDF_CONTENT".getBytes(StandardCharsets.UTF_8)
+                "file", "danfe.pdf", "application/pdf", "%PDF-1.4 DUMMY_PDF_CONTENT".getBytes(StandardCharsets.UTF_8)
         );
 
         SupplierInvoice savedEntity = SupplierInvoice.builder()
@@ -150,12 +150,32 @@ class SupplierInvoiceServiceTest {
         )).isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("obrigatório");
 
-        MockMultipartFile validFile = new MockMultipartFile("file", "doc.pdf", "application/pdf", new byte[]{1, 2, 3});
+        MockMultipartFile validFile = new MockMultipartFile("file", "doc.pdf", "application/pdf", "%PDF-1.4".getBytes(StandardCharsets.UTF_8));
 
         assertThatThrownBy(() -> invoiceService.saveInvoice(
                 validFile, "   ", null, null, null, null, null, null, null, null
         )).isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("fornecedor é obrigatório");
+    }
+
+    @Test
+    @DisplayName("Deve rejeitar arquivos com extensão ou assinatura inválida (ex: HTML disfarçado)")
+    void shouldRejectInvalidFileTypesOrMagicBytes() {
+        MockMultipartFile htmlFile = new MockMultipartFile(
+                "file", "exploit.html", "text/html", "<script>alert(1)</script>".getBytes(StandardCharsets.UTF_8)
+        );
+        assertThatThrownBy(() -> invoiceService.saveInvoice(
+                htmlFile, "Fornecedor", null, null, null, null, null, null, null, null
+        )).isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("Formato de arquivo não permitido");
+
+        MockMultipartFile fakePdf = new MockMultipartFile(
+                "file", "falso.pdf", "application/pdf", "NOT_A_PDF_HEADER".getBytes(StandardCharsets.UTF_8)
+        );
+        assertThatThrownBy(() -> invoiceService.saveInvoice(
+                fakePdf, "Fornecedor", null, null, null, null, null, null, null, null
+        )).isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("assinatura válida de documento PDF");
     }
 
     @Test

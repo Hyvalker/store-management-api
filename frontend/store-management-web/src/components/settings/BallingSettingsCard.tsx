@@ -50,6 +50,12 @@ export function BallingSettingsCard() {
     const [editMgElevation, setEditMgElevation] = useState<number>(1.2)
     const [editMgInstructions, setEditMgInstructions] = useState<string>('')
 
+    // Monocomponent
+    const [editMonoName, setEditMonoName] = useState<string>('')
+    const [editMonoFactorKh, setEditMonoFactorKh] = useState<number>(8)
+    const [editMonoFactorCa, setEditMonoFactorCa] = useState<number>(56)
+    const [editMonoInstructions, setEditMonoInstructions] = useState<string>('')
+
     useEffect(() => {
         fetchBallingBrands().then((loaded) => {
             if (loaded.length > 0) {
@@ -65,6 +71,19 @@ export function BallingSettingsCard() {
         setEditName(currentBrand.name)
         setEditDesc(currentBrand.description)
         setEditMaint(currentBrand.maintenanceSuggestedMlPer100L)
+
+        // Mono
+        if (currentBrand.isMonocomponent && currentBrand.components.mono) {
+            setEditMonoName(currentBrand.components.mono.name)
+            setEditMonoFactorKh(currentBrand.components.mono.formulaFactorKh)
+            setEditMonoFactorCa(currentBrand.components.mono.formulaFactorCa)
+            setEditMonoInstructions(currentBrand.components.mono.instructions)
+        } else {
+            setEditMonoName('')
+            setEditMonoFactorKh(8)
+            setEditMonoFactorCa(56)
+            setEditMonoInstructions('')
+        }
 
         // KH
         if (currentBrand.components.kh) {
@@ -152,6 +171,14 @@ export function BallingSettingsCard() {
             maintenanceSuggestedMlPer100L: Math.max(0.1, Number(editMaint) || 5),
             components: {
                 ...currentBrand.components,
+                mono: currentBrand.isMonocomponent && currentBrand.components.mono
+                    ? {
+                          name: editMonoName.trim() || currentBrand.components.mono.name,
+                          formulaFactorKh: Math.max(0.1, editMonoFactorKh),
+                          formulaFactorCa: Math.max(0.1, editMonoFactorCa),
+                          instructions: editMonoInstructions.trim() || currentBrand.components.mono.instructions
+                      }
+                    : currentBrand.components.mono,
                 kh: currentBrand.components.kh
                     ? {
                           name: editKhName.trim() || currentBrand.components.kh.name,
@@ -232,7 +259,7 @@ export function BallingSettingsCard() {
     }
 
     function handleDeleteCustomRecipe() {
-        if (!currentBrand.id.startsWith('custom')) return
+        if (!currentBrand.id.startsWith('custom') || DEFAULT_BALLING_BRANDS.some((b) => b.id === currentBrand.id)) return
         if (!window.confirm(`Tem certeza que deseja excluir a fórmula "${currentBrand.name}"?`)) return
         const newBrandsList = deleteCustomBallingBrand(currentBrand.id)
         setBrands(newBrandsList)
@@ -242,6 +269,7 @@ export function BallingSettingsCard() {
 
     const isCustom = currentBrand?.id.startsWith('custom')
     const isDefaultBrand = DEFAULT_BALLING_BRANDS.some((b) => b.id === currentBrand?.id)
+    const isDeletableCustom = isCustom && !isDefaultBrand
 
     return (
         <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6 animate-in fade-in">
@@ -316,14 +344,16 @@ export function BallingSettingsCard() {
                                     <Sparkles className="h-3 w-3" />
                                     Fórmula Própria / Sais P.A.
                                 </span>
-                                <button
-                                    type="button"
-                                    onClick={handleDeleteCustomRecipe}
-                                    className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                                    title="Excluir esta fórmula customizada"
-                                >
-                                    <Trash2 className="h-4 w-4" />
-                                </button>
+                                {isDeletableCustom && (
+                                    <button
+                                        type="button"
+                                        onClick={handleDeleteCustomRecipe}
+                                        className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                        title="Excluir esta fórmula customizada"
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </button>
+                                )}
                             </>
                         ) : (
                             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-slate-200/70 px-2.5 py-1 rounded-full">
@@ -387,7 +417,72 @@ export function BallingSettingsCard() {
                 </div>
             </div>
 
-            {/* Component Cards: KH, Ca, Mg */}
+            {/* Component Cards: Monocomponent OR KH, Ca, Mg */}
+            {currentBrand?.isMonocomponent ? (
+                <div className="p-4 bg-sky-50/40 border border-sky-200/80 rounded-xl space-y-3">
+                    <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-sky-950 uppercase tracking-wider flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full bg-sky-500" />
+                            Solução Monocomponente Integrada (KH + Ca + Mg)
+                        </span>
+                        <span className="text-[11px] font-mono text-sky-700 font-bold bg-sky-100 px-2 py-0.5 rounded">
+                            Fator KH: {editMonoFactorKh} • Fator Ca: {editMonoFactorCa}
+                        </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                Nome do Produto / Solução
+                            </label>
+                            <input
+                                type="text"
+                                value={editMonoName}
+                                onChange={(e) => setEditMonoName(e.target.value)}
+                                className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:border-sky-500 focus:outline-hidden"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                Fator Direto de KH
+                            </label>
+                            <input
+                                type="number"
+                                step="0.5"
+                                min="0.1"
+                                value={editMonoFactorKh}
+                                onChange={(e) => setEditMonoFactorKh(Math.max(0.1, Number(e.target.value)))}
+                                className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-sky-900 focus:border-sky-500 focus:outline-hidden"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                Fator Direto de Cálcio (Ca)
+                            </label>
+                            <input
+                                type="number"
+                                step="1"
+                                min="0.1"
+                                value={editMonoFactorCa}
+                                onChange={(e) => setEditMonoFactorCa(Math.max(0.1, Number(e.target.value)))}
+                                className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-sky-900 focus:border-sky-500 focus:outline-hidden"
+                            />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Instruções de Dosagem para a Prescrição do Cliente
+                        </label>
+                        <input
+                            type="text"
+                            value={editMonoInstructions}
+                            onChange={(e) => setEditMonoInstructions(e.target.value)}
+                            className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 focus:border-sky-500 focus:outline-hidden"
+                        />
+                    </div>
+                </div>
+            ) : (
             <div className="space-y-4">
                 {/* 1. KH */}
                 <div className="p-4 bg-indigo-50/40 border border-indigo-200/80 rounded-xl space-y-3">
@@ -599,6 +694,7 @@ export function BallingSettingsCard() {
                     </div>
                 </div>
             </div>
+            )}
 
             {/* Footer Actions */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100">

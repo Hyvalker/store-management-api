@@ -113,7 +113,7 @@ export default function Invoices() {
                 `Dados extraídos automaticamente com sucesso do arquivo ${file.name}!`,
                 'Leitura Inteligente'
             )
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.warn('Não foi possível extrair dados automaticamente:', err)
             toast.info(
                 'O arquivo foi anexado, mas não foi possível extrair todos os dados automaticamente. Você pode preencher os campos manualmente.',
@@ -177,9 +177,10 @@ export default function Invoices() {
             toast.success('Nota fiscal de entrada arquivada com sucesso!')
             handleCloseUpload()
             fetchInvoices()
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('Erro ao salvar nota fiscal:', error)
-            toast.error(error.response?.data?.message || 'Falha ao arquivar nota fiscal.')
+            const data = (error as {response?: {data?: {error?: string; message?: string}}})?.response?.data
+            toast.error(data?.error || data?.message || 'Falha ao arquivar nota fiscal.')
         } finally {
             setIsSaving(false)
         }

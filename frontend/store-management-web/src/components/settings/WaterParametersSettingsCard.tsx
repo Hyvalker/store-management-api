@@ -252,7 +252,7 @@ export function WaterParametersSettingsCard() {
                                         )}
                                         {rule.isUpperOnly && (
                                             <span className="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[10px] font-semibold">
-                                                Zero é o Ideal
+                                                {rule.idealMax === 0 ? 'Zero é o Ideal' : `Ideal ≤ ${rule.idealMax}${rule.unit ? ` ${rule.unit}` : ''}`}
                                             </span>
                                         )}
                                     </div>

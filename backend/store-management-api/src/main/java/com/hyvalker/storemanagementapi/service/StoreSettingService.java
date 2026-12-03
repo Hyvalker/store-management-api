@@ -13,6 +13,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+/**
+ * Serviço de gerenciamento de configurações chave-valor globais da loja,
+ * com auditoria do operador responsável e timestamp de modificação.
+ */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -20,25 +24,37 @@ public class StoreSettingService {
 
     private final StoreSettingRepository storeSettingRepository;
 
-    public List<StoreSettingDTO> findAll() {
-        return storeSettingRepository.findAll()
-                .stream()
-                .map(StoreSettingDTO::new)
-                .toList();
-    }
-
+    /**
+     * Retorna todas as configurações da loja em formato de mapa (chave -> valor serializado).
+     *
+     * @return Dicionário de configurações ativas.
+     */
     public Map<String, String> findAllAsMap() {
         return storeSettingRepository.findAll()
                 .stream()
                 .collect(Collectors.toMap(StoreSetting::getKey, StoreSetting::getValue));
     }
 
+    /**
+     * Busca uma configuração específica a partir de sua chave identificadora.
+     *
+     * @param key Chave identificadora da configuração (normalizada em uppercase).
+     * @return Optional contendo o DTO da configuração ou vazio se não encontrada.
+     */
     public Optional<StoreSettingDTO> findByKey(String key) {
         if (key == null) return Optional.empty();
         return storeSettingRepository.findById(key.trim().toUpperCase())
                 .map(StoreSettingDTO::new);
     }
 
+    /**
+     * Salva ou atualiza uma configuração global da loja de forma auditada.
+     *
+     * @param key       Chave identificadora da configuração.
+     * @param value     Novo valor serializado em texto ou JSON.
+     * @param updatedBy Identificação do operador responsável pela alteração.
+     * @return DTO com os dados da configuração salva.
+     */
     @Transactional
     public StoreSettingDTO saveSetting(String key, String value, String updatedBy) {
         if (key == null || key.isBlank()) {

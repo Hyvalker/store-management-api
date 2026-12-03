@@ -5,6 +5,8 @@ import {ToastProvider} from './contexts/ToastContext'
 import {AuthProvider} from './contexts/AuthContext'
 import {ProtectedRoute} from './components/auth/ProtectedRoute'
 
+import {useAuth} from './contexts/AuthContext'
+
 const Home = lazy(() => import('./pages/Home/Home'))
 const Dashboard = lazy(() => import('./pages/Dashboard/Dashboard'))
 const Products = lazy(() => import('./pages/Products/Products'))
@@ -14,8 +16,20 @@ const Orders = lazy(() => import('./pages/Orders/Orders'))
 const Catalog = lazy(() => import('./pages/Catalog/Catalog'))
 const Notes = lazy(() => import('./pages/Notes/Notes'))
 const Invoices = lazy(() => import('./pages/Invoices/Invoices'))
+const Suppliers = lazy(() => import('./pages/Suppliers/Suppliers'))
+const InboundShipments = lazy(() => import('./pages/InboundShipments/InboundShipments'))
+const PreOrders = lazy(() => import('./pages/PreOrders/PreOrders'))
 const Settings = lazy(() => import('./pages/Settings/Settings'))
 const Login = lazy(() => import('./pages/Login/Login'))
+const MyAquarium = lazy(() => import('./pages/ClientPortal/MyAquarium'))
+
+function HomeRouteGate() {
+    const {isSuperAdmin} = useAuth()
+    if (isSuperAdmin) {
+        return <Navigate to="/notes" replace />
+    }
+    return <Home />
+}
 
 function PageLoadingFallback() {
     return (
@@ -37,6 +51,9 @@ function App() {
                         {/* Rota Pública de Autenticação */}
                         <Route path="/login" element={<Login />} />
 
+                        {/* Portal do Cliente (PWA / Meu Aquário - Acesso sem senha) */}
+                        <Route path="/meu-aquario" element={<MyAquarium />} />
+
                         {/* Rotas Protegidas dentro do Layout Principal */}
                         <Route
                             element={
@@ -45,20 +62,72 @@ function App() {
                                 </ProtectedRoute>
                             }
                         >
-                            {/* Safe Home / Operação de Balcão e Caixa */}
-                            <Route path="/" element={<Home />} />
+                            {/* Safe Home / Operação de Balcão e Caixa (Dev é direcionado para suas Demandas) */}
+                            <Route path="/" element={<HomeRouteGate />} />
 
-                            {/* Operações da Loja (Acesso para qualquer operador autenticado) */}
+                            {/* Operações da Loja */}
                             <Route path="/products" element={<Products />} />
-                            <Route path="/customers" element={<Customers />} />
-                            <Route path="/customers/:id" element={<CustomerDetail />} />
-                            <Route path="/orders" element={<Orders />} />
+                            <Route
+                                path="/customers"
+                                element={
+                                    <ProtectedRoute allowedRoles={['ADMIN', 'OPERATOR']}>
+                                        <Customers />
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/customers/:id"
+                                element={
+                                    <ProtectedRoute allowedRoles={['ADMIN', 'OPERATOR']}>
+                                        <CustomerDetail />
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/orders"
+                                element={
+                                    <ProtectedRoute allowedRoles={['ADMIN', 'OPERATOR']}>
+                                        <Orders />
+                                    </ProtectedRoute>
+                                }
+                            />
                             <Route path="/catalog" element={<Catalog />} />
                             <Route path="/encarte" element={<Navigate to="/catalog" replace />} />
                             <Route path="/notes" element={<Notes />} />
-                            <Route path="/invoices" element={<Invoices />} />
 
                             {/* Área Restrita - Exige papel ADMIN */}
+                            <Route
+                                path="/pre-orders"
+                                element={
+                                    <ProtectedRoute requiredRole="ADMIN">
+                                        <PreOrders />
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/shipments"
+                                element={
+                                    <ProtectedRoute requiredRole="ADMIN">
+                                        <InboundShipments />
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/suppliers"
+                                element={
+                                    <ProtectedRoute requiredRole="ADMIN">
+                                        <Suppliers />
+                                    </ProtectedRoute>
+                                }
+                            />
+                            <Route
+                                path="/invoices"
+                                element={
+                                    <ProtectedRoute requiredRole="ADMIN">
+                                        <Invoices />
+                                    </ProtectedRoute>
+                                }
+                            />
                             <Route
                                 path="/dashboard"
                                 element={

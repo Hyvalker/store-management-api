@@ -95,7 +95,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
 
     const isAuthenticated = !!token && !!operator && Boolean(operator.active)
     const isSuperAdmin = isAuthenticated && operator?.role === 'SUPER_ADMIN'
-    const isAdmin = isAuthenticated && (operator?.role === 'ADMIN' || operator?.role === 'SUPER_ADMIN')
+    const isAdmin = isAuthenticated && operator?.role === 'ADMIN'
     const isOperator = isAuthenticated && operator?.role === 'OPERATOR'
 
     return (

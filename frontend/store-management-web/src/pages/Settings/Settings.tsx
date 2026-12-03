@@ -22,7 +22,10 @@ import {
     EyeOff,
     Loader2,
     TestTube2,
-    FlaskConical
+    FlaskConical,
+    Coins,
+    Phone,
+    ExternalLink
 } from 'lucide-react'
 import {
     getPaymentDiscounts,
@@ -31,9 +34,20 @@ import {
     getStockAlertSettings,
     fetchStockAlertSettings,
     saveStockAlertSettings,
+    getStoreInfoSettings,
+    fetchStoreInfoSettings,
+    saveStoreInfoSettings,
+    applyPriceRounding,
     type PaymentDiscountSettings,
-    type StockAlertSettings
+    type StockAlertSettings,
+    type StoreInfoSettings
 } from '../../services/settingsService'
+import {
+    maskBrazilianPhone,
+    normalizePhone,
+    validateBrazilianPhone,
+    handlePhoneKeyDown
+} from '../../utils/phoneUtils'
 import {
     getOperators,
     createOperator,
@@ -48,7 +62,7 @@ import type {Operator, OperatorRole} from '../../types/auth'
 import {WaterParametersSettingsCard} from '../../components/settings/WaterParametersSettingsCard'
 import {BallingSettingsCard} from '../../components/settings/BallingSettingsCard'
 
-type SettingsTab = 'discounts' | 'stock-alerts' | 'water-params' | 'balling' | 'users'
+type SettingsTab = 'store-info' | 'discounts' | 'stock-alerts' | 'water-params' | 'balling' | 'users'
 
 function Settings() {
     const {toast} = useToast()
@@ -57,9 +71,9 @@ function Settings() {
 
     const initialTab = searchParams.get('tab') as SettingsTab
     const [activeTab, setActiveTab] = useState<SettingsTab>(
-        ['discounts', 'stock-alerts', 'water-params', 'balling', 'users'].includes(initialTab)
+        ['store-info', 'discounts', 'stock-alerts', 'water-params', 'balling', 'users'].includes(initialTab)
             ? initialTab
-            : 'discounts'
+            : 'store-info'
     )
 
     function handleTabChange(tab: SettingsTab) {
@@ -67,11 +81,18 @@ function Settings() {
         setSearchParams({tab})
     }
 
+    const [storeInfo, setStoreInfo] = useState<StoreInfoSettings>({
+        whatsapp: '21999999999',
+        storeName: 'Bamba Aqua',
+    })
+    const [storeWhatsappInput, setStoreWhatsappInput] = useState('(21) 99999-9999')
+
     const [discounts, setDiscounts] = useState<PaymentDiscountSettings>({
         pix: 10,
         money: 5,
         debit: 0,
         credit: 0,
+        rounding: 'none',
     })
 
     const [stockAlerts, setStockAlerts] = useState<StockAlertSettings>({
@@ -119,14 +140,41 @@ function Settings() {
     useEffect(() => {
         setDiscounts(getPaymentDiscounts())
         setStockAlerts(getStockAlertSettings())
+        setStoreInfo(getStoreInfoSettings())
+        setStoreWhatsappInput(maskBrazilianPhone(getStoreInfoSettings().whatsapp))
 
         fetchPaymentDiscounts().then(setDiscounts)
         fetchStockAlertSettings().then(setStockAlerts)
+        fetchStoreInfoSettings().then((info) => {
+            setStoreInfo(info)
+            setStoreWhatsappInput(maskBrazilianPhone(info.whatsapp))
+        })
 
         if (isAdmin) {
             loadOperators()
         }
     }, [isAdmin, loadOperators])
+
+    async function handleSaveStoreInfo(e: SubmitEvent<HTMLFormElement>) {
+        e.preventDefault()
+        const clean = normalizePhone(storeWhatsappInput)
+        if (clean) {
+            const validation = validateBrazilianPhone(clean, true)
+            if (!validation.valid) {
+                toast.error(validation.error || 'Número de WhatsApp inválido.', 'WhatsApp Inválido')
+                return
+            }
+        }
+        const updated: StoreInfoSettings = {
+            whatsapp: clean || '21999999999',
+            storeName: storeInfo.storeName.trim() || 'Bamba Aqua',
+        }
+        setStoreInfo(updated)
+        await saveStoreInfoSettings(updated)
+        setSavedSuccess(true)
+        toast.success('Número de WhatsApp e dados da loja salvos e sincronizados!', 'Loja Configurada')
+        setTimeout(() => setSavedSuccess(false), 4000)
+    }
 
     async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault()
@@ -159,6 +207,7 @@ function Settings() {
             money: 5,
             debit: 0,
             credit: 0,
+            rounding: 'none',
         }
         const defaultStockAlerts: StockAlertSettings = {
             criticalStockThreshold: 2,
@@ -251,6 +300,10 @@ function Settings() {
             toast.warning('Você não pode desativar o seu próprio usuário logado.', 'Ação Bloqueada')
             return
         }
+        if ((op.role === 'SUPER_ADMIN' || op.username.toLowerCase() === 'admin') && !isSuperAdmin) {
+            toast.error('Apenas o Master Admin pode desativar uma conta Master Admin.', 'Permissão Negada')
+            return
+        }
         if (!window.confirm(`Deseja realmente desativar o operador "${op.name}" (@${op.username})? Ele perderá acesso ao sistema imediatamente.`)) {
             return
         }
@@ -262,9 +315,11 @@ function Settings() {
         } catch (err: unknown) {
             let msg = 'Não foi possível desativar o operador.'
             if (err && typeof err === 'object' && 'response' in err) {
-                const axiosErr = err as {response?: {data?: {error?: string}}}
+                const axiosErr = err as {response?: {data?: {error?: string; message?: string}}}
                 if (axiosErr.response?.data?.error) {
                     msg = axiosErr.response.data.error
+                } else if (axiosErr.response?.data?.message) {
+                    msg = axiosErr.response.data.message
                 }
             }
             toast.error(msg, 'Erro')
@@ -272,6 +327,10 @@ function Settings() {
     }
 
     async function handleReactivateOperator(op: Operator) {
+        if ((op.role === 'SUPER_ADMIN' || op.username.toLowerCase() === 'admin') && !isSuperAdmin) {
+            toast.error('Apenas o Master Admin pode alterar uma conta Master Admin.', 'Permissão Negada')
+            return
+        }
         try {
             await updateOperator(op.id, {
                 name: op.name,
@@ -283,9 +342,11 @@ function Settings() {
         } catch (err: unknown) {
             let msg = 'Não foi possível reativar o operador.'
             if (err && typeof err === 'object' && 'response' in err) {
-                const axiosErr = err as {response?: {data?: {error?: string}}}
+                const axiosErr = err as {response?: {data?: {error?: string; message?: string}}}
                 if (axiosErr.response?.data?.error) {
                     msg = axiosErr.response.data.error
+                } else if (axiosErr.response?.data?.message) {
+                    msg = axiosErr.response.data.message
                 }
             }
             toast.error(msg, 'Erro')
@@ -295,6 +356,11 @@ function Settings() {
     async function handleConfirmResetPassword(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault()
         if (!resettingOp) return
+        if ((resettingOp.role === 'SUPER_ADMIN' || resettingOp.username.toLowerCase() === 'admin') && !isSuperAdmin) {
+            toast.error('Apenas o Master Admin pode alterar a senha de uma conta Master Admin.', 'Permissão Negada')
+            setResettingOp(null)
+            return
+        }
         if (resetNewPassword.length < 6) {
             toast.warning('A nova senha deve ter no mínimo 6 caracteres.', 'Senha Curta')
             return
@@ -345,6 +411,19 @@ function Settings() {
 
             {/* Settings Navigation Tabs */}
             <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+                <button
+                    type="button"
+                    onClick={() => handleTabChange('store-info')}
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        activeTab === 'store-info'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200'
+                    }`}
+                >
+                    <Phone className="h-4 w-4" />
+                    <span>Loja & WhatsApp</span>
+                </button>
+
                 <button
                     type="button"
                     onClick={() => handleTabChange('discounts')}
@@ -410,6 +489,95 @@ function Settings() {
                     <span>Usuários & Segurança</span>
                 </button>
             </div>
+
+            {/* TAB 0: Loja & WhatsApp */}
+            {activeTab === 'store-info' && (
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6 animate-in fade-in">
+                <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
+                    <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <Phone className="h-5 w-5" />
+                    </div>
+                    <div>
+                        <h2 className="text-base font-bold text-slate-900">
+                            Contato da Loja & WhatsApp Oficial
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                            Configure o número de WhatsApp da Bamba Aqua utilizado automaticamente no app do cliente (Meu Aquário), vitrine e botões de suporte.
+                        </p>
+                    </div>
+                </div>
+
+                <form onSubmit={handleSaveStoreInfo} className="space-y-6 max-w-xl">
+                    <div className="space-y-4">
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                Número do WhatsApp da Loja (com DDD)
+                            </label>
+                            <div className="relative">
+                                <input
+                                    type="tel"
+                                    required
+                                    value={storeWhatsappInput}
+                                    onKeyDown={handlePhoneKeyDown}
+                                    onChange={(e) => setStoreWhatsappInput(maskBrazilianPhone(e.target.value))}
+                                    placeholder="(21) 99999-9999"
+                                    maxLength={15}
+                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-100 transition-all"
+                                />
+                                {storeWhatsappInput && (
+                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-mono pointer-events-none">
+                                        {normalizePhone(storeWhatsappInput).length}/11
+                                    </span>
+                                )}
+                            </div>
+                            <span className="text-[11px] text-slate-400 block mt-1">
+                                A máscara é aplicada automaticamente na digitação. Apenas números são aceitos.
+                            </span>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                Nome de Exibição da Loja
+                            </label>
+                            <input
+                                type="text"
+                                required
+                                value={storeInfo.storeName}
+                                onChange={(e) => setStoreInfo({...storeInfo, storeName: e.target.value})}
+                                placeholder="Bamba Aqua"
+                                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-100 transition-all"
+                            />
+                        </div>
+
+                        {/* Visual Preview */}
+                        <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/80 space-y-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block">
+                                Visualização do Link Gerado
+                            </span>
+                            <div className="flex items-center gap-2 text-xs font-mono text-emerald-900 bg-white px-3 py-2 rounded-lg border border-emerald-200 break-all">
+                                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                <span>
+                                    https://wa.me/55{normalizePhone(storeWhatsappInput)}
+                                </span>
+                            </div>
+                            <p className="text-[11px] text-emerald-700">
+                                Clientes que clicarem em &quot;Falar com BambaAqua&quot; ou reservarem produtos na vitrine serão direcionados para este número no WhatsApp.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end pt-3 border-t border-slate-100">
+                        <button
+                            type="submit"
+                            className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+                        >
+                            <Save className="h-4 w-4" />
+                            <span>Salvar WhatsApp da Loja</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+            )}
 
             {/* TAB 1: Descontos Comerciais */}
             {activeTab === 'discounts' && (
@@ -519,6 +687,95 @@ function Settings() {
                                 />
                                 <span className="text-xs font-bold text-slate-700">%</span>
                             </div>
+                        </div>
+                    </div>
+
+                    {/* Regra de Arredondamento de Preços com Desconto */}
+                    <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                    <Coins className="h-4 w-4 text-amber-500" />
+                                    Arredondamento de Centavos
+                                </h3>
+                                <p className="text-xs text-slate-500">
+                                    Evite centavos quebrados (como R$ 89,77) no Caixa, Catálogo e Vitrine do Cliente.
+                                </p>
+                            </div>
+                            <div className="text-[11px] text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs">
+                                Exemplo (item de R$ 94,50 c/ 5% = R$ 89,77):{' '}
+                                <strong className="text-emerald-700 font-bold">
+                                    R$ {applyPriceRounding(89.77, discounts.rounding || 'none').toFixed(2).replace('.', ',')}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                            {/* Nenhum */}
+                            <label
+                                className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                                    (!discounts.rounding || discounts.rounding === 'none')
+                                        ? 'bg-sky-50/80 border-sky-300 ring-2 ring-sky-100 shadow-xs'
+                                        : 'bg-white border-slate-200 hover:border-slate-300'
+                                }`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="priceRounding"
+                                    value="none"
+                                    checked={!discounts.rounding || discounts.rounding === 'none'}
+                                    onChange={() => setDiscounts({...discounts, rounding: 'none'})}
+                                    className="mt-0.5 text-sky-600 focus:ring-sky-500"
+                                />
+                                <div className="space-y-0.5">
+                                    <p className="text-xs font-bold text-slate-900">Valor Real Exato</p>
+                                    <p className="text-[11px] text-slate-500">Mantém os centavos calculados (ex: R$ 89,77)</p>
+                                </div>
+                            </label>
+
+                            {/* 5 em 5 centavos */}
+                            <label
+                                className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                                    discounts.rounding === '5cents'
+                                        ? 'bg-sky-50/80 border-sky-300 ring-2 ring-sky-100 shadow-xs'
+                                        : 'bg-white border-slate-200 hover:border-slate-300'
+                                }`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="priceRounding"
+                                    value="5cents"
+                                    checked={discounts.rounding === '5cents'}
+                                    onChange={() => setDiscounts({...discounts, rounding: '5cents'})}
+                                    className="mt-0.5 text-sky-600 focus:ring-sky-500"
+                                />
+                                <div className="space-y-0.5">
+                                    <p className="text-xs font-bold text-slate-900">De 5 em 5 centavos</p>
+                                    <p className="text-[11px] text-slate-500">Arredonda p/ final ,05, ,10, ,15... (ex: R$ 89,75)</p>
+                                </div>
+                            </label>
+
+                            {/* 10 em 10 centavos */}
+                            <label
+                                className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                                    discounts.rounding === '10cents'
+                                        ? 'bg-sky-50/80 border-sky-300 ring-2 ring-sky-100 shadow-xs'
+                                        : 'bg-white border-slate-200 hover:border-slate-300'
+                                }`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="priceRounding"
+                                    value="10cents"
+                                    checked={discounts.rounding === '10cents'}
+                                    onChange={() => setDiscounts({...discounts, rounding: '10cents'})}
+                                    className="mt-0.5 text-sky-600 focus:ring-sky-500"
+                                />
+                                <div className="space-y-0.5">
+                                    <p className="text-xs font-bold text-slate-900">De 10 em 10 centavos</p>
+                                    <p className="text-[11px] text-slate-500">Arredonda p/ final ,00, ,10, ,20... (ex: R$ 89,80)</p>
+                                </div>
+                            </label>
                         </div>
                     </div>
 
@@ -654,94 +911,115 @@ function Settings() {
             {/* TAB 4: Usuários & Segurança */}
             {activeTab === 'users' && (
             <div className="space-y-6 animate-in fade-in">
-                {/* Change My Password Card */}
+                {/* Change My Password Card (Admin / Super Admin Only) */}
+                {isAdmin ? (
                 <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
                     <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
                         <div className="h-10 w-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center">
                             <KeyRound className="h-5 w-5" />
                         </div>
-                    <div>
-                        <h2 className="text-base font-bold text-slate-900">
-                            Alterar Minha Senha de Acesso
-                        </h2>
-                        <p className="text-xs text-slate-500">
-                            Atualize a sua senha pessoal de operador ({currentOperator?.name} - @{currentOperator?.username}).
-                        </p>
+                        <div>
+                            <h2 className="text-base font-bold text-slate-900">
+                                Alterar Minha Senha de Acesso
+                            </h2>
+                            <p className="text-xs text-slate-500">
+                                Atualize a sua senha pessoal de administrador ({currentOperator?.name} - @{currentOperator?.username}).
+                            </p>
+                        </div>
                     </div>
+
+                    <form onSubmit={handleChangeMyPassword} className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Senha Atual
+                                </label>
+                                <input
+                                    type={showPass ? 'text' : 'password'}
+                                    required
+                                    value={currentPassword}
+                                    onChange={(e) => setCurrentPassword(e.target.value)}
+                                    placeholder="Digite sua senha atual"
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:border-violet-500 focus:outline-hidden"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Nova Senha (mín. 6 dígitos)
+                                </label>
+                                <input
+                                    type={showPass ? 'text' : 'password'}
+                                    required
+                                    minLength={6}
+                                    value={newPassword}
+                                    onChange={(e) => setNewPassword(e.target.value)}
+                                    placeholder="Nova senha segura"
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:border-violet-500 focus:outline-hidden"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Confirmar Nova Senha
+                                </label>
+                                <input
+                                    type={showPass ? 'text' : 'password'}
+                                    required
+                                    minLength={6}
+                                    value={confirmPassword}
+                                    onChange={(e) => setConfirmPassword(e.target.value)}
+                                    placeholder="Repita a nova senha"
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:border-violet-500 focus:outline-hidden"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setShowPass(!showPass)}
+                                className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                            >
+                                {showPass ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                <span>{showPass ? 'Ocultar senhas' : 'Exibir senhas digitadas'}</span>
+                            </button>
+
+                            <button
+                                type="submit"
+                                disabled={savingPassword}
+                                className="flex items-center gap-2 px-5 py-2.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer disabled:opacity-60"
+                            >
+                                {savingPassword ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                    <Save className="h-4 w-4" />
+                                )}
+                                <span>Salvar Nova Senha</span>
+                            </button>
+                        </div>
+                    </form>
                 </div>
-
-                <form onSubmit={handleChangeMyPassword} className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Senha Atual
-                            </label>
-                            <input
-                                type={showPass ? 'text' : 'password'}
-                                required
-                                value={currentPassword}
-                                onChange={(e) => setCurrentPassword(e.target.value)}
-                                placeholder="Digite sua senha atual"
-                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:border-violet-500 focus:outline-hidden"
-                            />
+                ) : (
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-3">
+                    <div className="flex items-center gap-3">
+                        <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+                            <Lock className="h-5 w-5" />
                         </div>
-
                         <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Nova Senha (mín. 6 dígitos)
-                            </label>
-                            <input
-                                type={showPass ? 'text' : 'password'}
-                                required
-                                minLength={6}
-                                value={newPassword}
-                                onChange={(e) => setNewPassword(e.target.value)}
-                                placeholder="Nova senha segura"
-                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:border-violet-500 focus:outline-hidden"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Confirmar Nova Senha
-                            </label>
-                            <input
-                                type={showPass ? 'text' : 'password'}
-                                required
-                                minLength={6}
-                                value={confirmPassword}
-                                onChange={(e) => setConfirmPassword(e.target.value)}
-                                placeholder="Repita a nova senha"
-                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:border-violet-500 focus:outline-hidden"
-                            />
+                            <h2 className="text-base font-bold text-slate-900">
+                                Segurança & Credenciais de Operador
+                            </h2>
+                            <p className="text-xs text-slate-500">
+                                Conectado como {currentOperator?.name} (@{currentOperator?.username}).
+                            </p>
                         </div>
                     </div>
-
-                    <div className="flex items-center justify-between pt-1">
-                        <button
-                            type="button"
-                            onClick={() => setShowPass(!showPass)}
-                            className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
-                        >
-                            {showPass ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                            <span>{showPass ? 'Ocultar senhas' : 'Exibir senhas digitadas'}</span>
-                        </button>
-
-                        <button
-                            type="submit"
-                            disabled={savingPassword}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer disabled:opacity-60"
-                        >
-                            {savingPassword ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                                <Save className="h-4 w-4" />
-                            )}
-                            <span>Salvar Nova Senha</span>
-                        </button>
-                    </div>
-                </form>
-            </div>
+                    <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                        A administração e redefinição de senhas de operadores é realizada exclusivamente por um <strong>Administrador</strong> da loja. Caso precise atualizar sua senha de acesso, solicite diretamente à gerência.
+                    </p>
+                </div>
+                )}
 
             {/* Operator Management Card (ADMIN ONLY) */}
             {isAdmin && (
@@ -796,6 +1074,8 @@ function Settings() {
                                 <tbody className="divide-y divide-slate-100">
                                     {operatorsList.map((op) => {
                                         const isMe = op.id === currentOperator?.id
+                                        const isMasterAdminRow = op.role === 'SUPER_ADMIN' || op.username.toLowerCase() === 'admin'
+                                        const canManageTarget = !isMasterAdminRow || isSuperAdmin
                                         return (
                                             <tr key={op.id} className="hover:bg-slate-50/60 transition-colors">
                                                 <td className="py-3 px-3">
@@ -819,7 +1099,7 @@ function Settings() {
                                                     @{op.username}
                                                 </td>
                                                 <td className="py-3 px-3">
-                                                    {op.role === 'SUPER_ADMIN' ? (
+                                                    {isMasterAdminRow ? (
                                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 text-[10px] font-bold">
                                                             <Shield className="h-3 w-3 text-purple-600" />
                                                             <span>MASTER ADMIN</span>
@@ -860,38 +1140,44 @@ function Settings() {
                                                         : 'Nunca logou'}
                                                 </td>
                                                 <td className="py-3 px-3 text-right">
-                                                    <div className="flex items-center justify-end gap-1.5">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setResettingOp(op)}
-                                                            className="p-1.5 text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
-                                                            title="Redefinir senha deste operador"
-                                                        >
-                                                            <Lock className="h-3.5 w-3.5" />
-                                                        </button>
-
-                                                        {op.active && !isMe && (
+                                                    {canManageTarget ? (
+                                                        <div className="flex items-center justify-end gap-1.5">
                                                             <button
                                                                 type="button"
-                                                                onClick={() => handleDeactivateOperator(op)}
-                                                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                                                                title="Desativar operador"
+                                                                onClick={() => setResettingOp(op)}
+                                                                className="p-1.5 text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
+                                                                title="Redefinir senha deste operador"
                                                             >
-                                                                <UserX className="h-3.5 w-3.5" />
+                                                                <Lock className="h-3.5 w-3.5" />
                                                             </button>
-                                                        )}
 
-                                                        {!op.active && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleReactivateOperator(op)}
-                                                                className="p-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
-                                                                title="Reativar operador"
-                                                            >
-                                                                <UserCheck className="h-3.5 w-3.5" />
-                                                            </button>
-                                                        )}
-                                                    </div>
+                                                            {op.active && !isMe && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDeactivateOperator(op)}
+                                                                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                                                    title="Desativar operador"
+                                                                >
+                                                                    <UserX className="h-3.5 w-3.5" />
+                                                                </button>
+                                                            )}
+
+                                                            {!op.active && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleReactivateOperator(op)}
+                                                                    className="p-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                                                                    title="Reativar operador"
+                                                                >
+                                                                    <UserCheck className="h-3.5 w-3.5" />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-[10px] text-slate-400 italic">
+                                                            Protegido
+                                                        </span>
+                                                    )}
                                                 </td>
                                             </tr>
                                         )
@@ -985,7 +1271,7 @@ function Settings() {
                                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:border-sky-500 focus:outline-hidden"
                                 />
                                 <p className="text-[10px] text-slate-400 mt-1">
-                                    O operador poderá alterar esta senha depois pelo perfil dele.
+                                    A gestão e futura alteração da senha de operadores é realizada exclusivamente por um Administrador.
                                 </p>
                             </div>
 

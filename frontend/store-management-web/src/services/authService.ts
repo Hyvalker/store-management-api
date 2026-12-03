@@ -96,31 +96,3 @@ export async function deactivateOperator(id: number): Promise<void> {
     await api.delete(`/operators/${id}`)
 }
 
-// ===================== Compatibilidade com Código Legado =====================
-
-export interface CurrentUser {
-    id?: number
-    name: string
-    role: string
-    username?: string
-}
-
-export function getCurrentUser(): CurrentUser {
-    const op = getStoredOperator()
-    if (op) {
-        return {
-            id: op.id,
-            name: op.name,
-            username: op.username,
-            role: op.role === 'ADMIN' ? 'Administrador / Gerente' : 'Operador de Caixa'
-        }
-    }
-    return {
-        name: 'Operador',
-        role: 'Operador'
-    }
-}
-
-export function getCurrentUserName(): string {
-    return getCurrentUser().name || 'Operador'
-}

@@ -40,9 +40,10 @@ api.interceptors.request.use(
 api.interceptors.response.use(
     (response) => response,
     (error) => {
-        const isAuthRequest = error.config?.url?.includes('/auth/login')
+        const isAuthRequest = error.config?.url?.includes('/auth/login') || error.config?.url?.includes('/client-portal')
+        const isClientPortal = window.location.pathname.startsWith('/meu-aquario') || error.config?.url?.includes('/client-portal')
 
-        if (error.response?.status === 401 && !isAuthRequest) {
+        if (error.response?.status === 401 && !isAuthRequest && !isClientPortal) {
             localStorage.removeItem(TOKEN_KEY)
             localStorage.removeItem(OPERATOR_KEY)
 
@@ -51,8 +52,8 @@ api.interceptors.response.use(
                 detail: {message: error.response?.data?.error || 'Sua sessão expirou. Faça login novamente.'}
             }))
 
-            // Se o usuário não estiver na tela de login, redireciona
-            if (window.location.pathname !== '/login') {
+            // Se o usuário não estiver na tela de login nem no portal do cliente, redireciona
+            if (window.location.pathname !== '/login' && !window.location.pathname.startsWith('/meu-aquario')) {
                 window.location.href = '/login?expired=1'
             }
         }

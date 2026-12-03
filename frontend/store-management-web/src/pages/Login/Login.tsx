@@ -1,7 +1,6 @@
 import React, {useState, useEffect} from 'react'
 import {useNavigate, useLocation} from 'react-router-dom'
 import {
-    Fish,
     Lock,
     User as UserIcon,
     ArrowRight,
@@ -9,14 +8,13 @@ import {
     Eye,
     EyeOff,
     AlertCircle,
-    ShieldCheck,
     Clock
 } from 'lucide-react'
 import {useAuth} from '../../contexts/AuthContext'
 import {useToast} from '../../contexts/ToastContext'
 
 function Login() {
-    const {login, isAuthenticated} = useAuth()
+    const {login, isAuthenticated, isSuperAdmin} = useAuth()
     const {toast} = useToast()
     const navigate = useNavigate()
     const location = useLocation()
@@ -31,14 +29,15 @@ function Login() {
     const searchParams = new URLSearchParams(location.search)
     const isExpired = searchParams.get('expired') === '1'
 
-    // Destino após login bem-sucedido
-    const fromPath = (location.state as {from?: {pathname: string}} | null)?.from?.pathname || '/'
+    // Destino após login bem-sucedido (Dev vai direto para Anotações/Demandas)
+    const defaultPath = isSuperAdmin ? '/notes' : '/'
+    const fromPath = (location.state as {from?: {pathname: string}} | null)?.from?.pathname || defaultPath
 
     useEffect(() => {
         if (isAuthenticated) {
-            navigate('/', {replace: true})
+            navigate(fromPath, {replace: true})
         }
-    }, [isAuthenticated, navigate])
+    }, [isAuthenticated, navigate, fromPath])
 
     async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault()
@@ -66,11 +65,15 @@ function Login() {
             console.error('Falha na autenticação:', err)
             let msg = 'Não foi possível efetuar o login. Verifique seus dados.'
             if (err && typeof err === 'object' && 'response' in err) {
-                const axiosErr = err as {response?: {data?: {error?: string}; status?: number}}
+                const axiosErr = err as {response?: {data?: {error?: string; message?: string}; status?: number}}
                 if (axiosErr.response?.data?.error) {
                     msg = axiosErr.response.data.error
+                } else if (axiosErr.response?.data?.message) {
+                    msg = axiosErr.response.data.message
                 } else if (axiosErr.response?.status === 401) {
                     msg = 'Usuário ou senha incorretos.'
+                } else if (axiosErr.response?.status === 403) {
+                    msg = 'Acesso não autorizado ou bloqueado pelo servidor.'
                 } else if (axiosErr.response?.status === 0 || !axiosErr.response) {
                     msg = 'Não foi possível conectar ao servidor. Verifique se o backend está em execução.'
                 }
@@ -79,12 +82,6 @@ function Login() {
         } finally {
             setIsSubmitting(false)
         }
-    }
-
-    function fillDemoCredentials(u: string, p: string) {
-        setUsername(u)
-        setPassword(p)
-        setErrorMessage(null)
     }
 
     return (
@@ -96,8 +93,12 @@ function Login() {
             <div className="w-full max-w-md relative z-10">
                 {/* Brand Logo & Header */}
                 <div className="text-center mb-8 space-y-2">
-                    <div className="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-600 text-white shadow-xl shadow-sky-600/30 border border-sky-400/30 mb-2">
-                        <Fish className="h-8 w-8" />
+                    <div className="inline-flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-950 p-1 shadow-xl shadow-sky-950/40 border border-slate-800 mb-2 overflow-hidden">
+                        <img
+                            src="/bamba-logo.png"
+                            alt="Bamba Aqua"
+                            className="h-full w-full object-contain rounded-full"
+                        />
                     </div>
                     <h1 className="text-2xl font-bold tracking-tight text-white">
                         Bamba Aqua
@@ -214,36 +215,6 @@ function Login() {
                             </button>
                         </div>
                     </form>
-
-                    {/* Quick Access Credentials Pill (Apenas em ambiente de desenvolvimento) */}
-                    {import.meta.env.DEV && (
-                        <div className="pt-3 border-t border-slate-100">
-                            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 mb-2">
-                                <ShieldCheck className="h-3.5 w-3.5 text-sky-600" />
-                                <span>Ambiente Dev: Credenciais Padrão (Oculto em Produção)</span>
-                            </div>
-                            <div className="grid grid-cols-2 gap-2 text-[11px]">
-                                <button
-                                    type="button"
-                                    onClick={() => fillDemoCredentials('admin', 'admin123')}
-                                    className="p-2 rounded-xl bg-slate-50 hover:bg-sky-50 hover:border-sky-200 border border-slate-200 text-left transition-colors cursor-pointer"
-                                >
-                                    <span className="block font-bold text-slate-800">Admin</span>
-                                    <span className="text-[10px] text-slate-600 block">admin / admin123</span>
-                                    <span className="text-[9px] text-emerald-800 font-bold block mt-0.5">Acesso Completo</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => fillDemoCredentials('operador', 'operador123')}
-                                    className="p-2 rounded-xl bg-slate-50 hover:bg-sky-50 hover:border-sky-200 border border-slate-200 text-left transition-colors cursor-pointer"
-                                >
-                                    <span className="block font-bold text-slate-800">Operador</span>
-                                    <span className="text-[10px] text-slate-600 block">operador / operador123</span>
-                                    <span className="text-[9px] text-sky-800 font-bold block mt-0.5">Caixa & Balcão</span>
-                                </button>
-                            </div>
-                        </div>
-                    )}
                 </div>
 
                 {/* Footer Security Badge */}

@@ -77,6 +77,40 @@ public class SupplierInvoice {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    public SupplierInvoice(
+            Long id,
+            String supplierName,
+            String supplierCnpj,
+            String invoiceNumber,
+            String invoiceSeries,
+            String accessKey,
+            LocalDate issueDate,
+            BigDecimal totalAmount,
+            String fileName,
+            String fileType,
+            String contentType,
+            Long fileSize,
+            String itemsSummary,
+            String notes,
+            LocalDateTime createdAt
+    ) {
+        this.id = id;
+        this.supplierName = supplierName;
+        this.supplierCnpj = supplierCnpj;
+        this.invoiceNumber = invoiceNumber;
+        this.invoiceSeries = invoiceSeries;
+        this.accessKey = accessKey;
+        this.issueDate = issueDate;
+        this.totalAmount = totalAmount;
+        this.fileName = fileName;
+        this.fileType = fileType;
+        this.contentType = contentType;
+        this.fileSize = fileSize;
+        this.itemsSummary = itemsSummary;
+        this.notes = notes;
+        this.createdAt = createdAt;
+    }
+
     @PrePersist
     protected void onCreate() {
         if (this.createdAt == null) {

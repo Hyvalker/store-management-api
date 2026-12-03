@@ -10,9 +10,18 @@ import java.util.List;
 
 public interface SupplierInvoiceRepository extends JpaRepository<SupplierInvoice, Long> {
 
+    @Query("SELECT new com.hyvalker.storemanagementapi.model.SupplierInvoice(" +
+           "i.id, i.supplierName, i.supplierCnpj, i.invoiceNumber, i.invoiceSeries, i.accessKey, " +
+           "i.issueDate, i.totalAmount, i.fileName, i.fileType, i.contentType, i.fileSize, " +
+           "i.itemsSummary, i.notes, i.createdAt) " +
+           "FROM SupplierInvoice i ORDER BY i.issueDate DESC, i.createdAt DESC")
     List<SupplierInvoice> findAllByOrderByIssueDateDescCreatedAtDesc();
 
-    @Query("SELECT i FROM SupplierInvoice i WHERE " +
+    @Query("SELECT new com.hyvalker.storemanagementapi.model.SupplierInvoice(" +
+           "i.id, i.supplierName, i.supplierCnpj, i.invoiceNumber, i.invoiceSeries, i.accessKey, " +
+           "i.issueDate, i.totalAmount, i.fileName, i.fileType, i.contentType, i.fileSize, " +
+           "i.itemsSummary, i.notes, i.createdAt) " +
+           "FROM SupplierInvoice i WHERE " +
            "(:query IS NULL OR :query = '' OR " +
            " LOWER(i.supplierName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
            " LOWER(i.supplierCnpj) LIKE LOWER(CONCAT('%', :query, '%')) OR " +

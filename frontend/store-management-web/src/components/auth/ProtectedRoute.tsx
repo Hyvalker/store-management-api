@@ -7,10 +7,11 @@ import type {OperatorRole} from '../../types/auth'
 interface ProtectedRouteProps {
     children?: React.ReactNode
     requiredRole?: OperatorRole
+    allowedRoles?: OperatorRole[]
 }
 
-export function ProtectedRoute({children, requiredRole}: ProtectedRouteProps) {
-    const {isAuthenticated, isAdmin, loading, operator} = useAuth()
+export function ProtectedRoute({children, requiredRole, allowedRoles}: ProtectedRouteProps) {
+    const {isAuthenticated, isAdmin, isSuperAdmin, loading, operator} = useAuth()
     const location = useLocation()
 
     if (loading) {
@@ -29,7 +30,18 @@ export function ProtectedRoute({children, requiredRole}: ProtectedRouteProps) {
         return <Navigate to="/login" state={{from: location}} replace />
     }
 
-    if (requiredRole === 'ADMIN' && !isAdmin) {
+    let lacksPermission = false
+    if (allowedRoles && allowedRoles.length > 0) {
+        lacksPermission = !operator?.role || !allowedRoles.includes(operator.role)
+    } else if (requiredRole === 'SUPER_ADMIN') {
+        lacksPermission = !isSuperAdmin
+    } else if (requiredRole === 'ADMIN') {
+        lacksPermission = !isAdmin
+    }
+
+    if (lacksPermission) {
+        const isDev = operator?.role === 'SUPER_ADMIN'
+
         return (
             <div className="min-h-[70vh] flex items-center justify-center px-4">
                 <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200/80 p-8 shadow-sm text-center space-y-4">
@@ -38,22 +50,33 @@ export function ProtectedRoute({children, requiredRole}: ProtectedRouteProps) {
                     </div>
                     <div>
                         <h2 className="text-lg font-bold text-slate-900">
-                            Acesso Restrito ao Administrador
+                            {isDev ? 'Área Comercial Restrita ao Lojista' : 'Acesso Restrito ao Administrador'}
                         </h2>
                         <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                            Esta área contém informações financeiras e configurações restritas.
-                            Seu operador atual (<strong className="text-slate-700">{operator?.name}</strong>)
-                            possui perfil de <span className="font-semibold text-sky-700">Operador de Balcão</span>.
+                            {isDev ? (
+                                <>
+                                    Esta área contém operações comerciais, dados financeiros e configurações da loja do Marcelo.
+                                    Seu perfil (<strong className="text-slate-700">{operator?.name}</strong>) é de{' '}
+                                    <span className="font-semibold text-purple-700">Desenvolvedor / Suporte Técnico</span>,
+                                    sem permissão para intervir na gestão financeira do lojista.
+                                </>
+                            ) : (
+                                <>
+                                    Esta área contém informações financeiras e configurações restritas.
+                                    Seu operador atual (<strong className="text-slate-700">{operator?.name}</strong>)
+                                    possui perfil de <span className="font-semibold text-sky-700">Operador de Balcão</span>.
+                                </>
+                            )}
                         </p>
                     </div>
 
                     <div className="pt-2">
                         <Link
-                            to="/"
+                            to={isDev ? '/notes' : '/'}
                             className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs"
                         >
                             <ArrowLeft className="h-4 w-4" />
-                            <span>Voltar para o Balcão / Início</span>
+                            <span>{isDev ? 'Ir para Anotações & Demandas' : 'Voltar para o Balcão / Início'}</span>
                         </Link>
                     </div>
                 </div>
