@@ -1,0 +1,3 @@
+@echo off
+title Bamba Aqua - Iniciando...
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start.ps1"

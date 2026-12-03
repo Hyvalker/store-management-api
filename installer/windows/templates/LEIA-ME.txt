@@ -1,0 +1,33 @@
+================================================================
+            BAMBA AQUA - SISTEMA DE GESTAO DE LOJA
+================================================================
+
+COMO USAR NO DIA A DIA:
+1. Clique duas vezes no icone "Bamba Aqua" na sua Area de Trabalho.
+2. Aguarde alguns segundos ate o navegador abrir automaticamente
+   em: http://localhost:8085
+
+ACESSO INICIAL (ADMINISTRADOR):
+   Usuario: bamba
+   Senha:   bamba1234
+
+IMPORTANTE:
+- Apos o primeiro acesso, voce pode alterar sua senha em
+  "Configuracoes" ou criar um novo Administrador com o nome e
+  login que preferir e desativar o usuario "bamba".
+
+BACKUPS AUTOMATICOS (LOCAIS):
+- O sistema faz backup automatico na primeira abertura do dia e
+  a cada 2 horas enquanto estiver aberto.
+- Todos os backups ficam salvos na pasta "backups" dentro da
+  pasta de instalacao (mantendo os ultimos 30 arquivos).
+- Para fazer um backup na hora e abrir a pasta (ex.: para copiar
+  para o Google Drive ou pendrive), use o atalho "Fazer Backup
+  - Bamba Aqua" no Menu Iniciar ou clique em "Fazer-Backup.bat".
+
+PARA ENCERRAR O SISTEMA COM SEGURANCA:
+- Voce pode simplesmente fechar o navegador normalmente no fim do
+  dia (os backups periodicos ja protegem suas vendas), ou usar
+  "Parar-BambaAqua.bat" para gerar um backup final e desligar o
+  servidor imediatamente.
+================================================================
