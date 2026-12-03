@@ -11,7 +11,7 @@ public class LoginRequest {
     @NotBlank(message = "Informe o usuário.")
     private String username;
 
-    @Schema(description = "Senha do operador.", example = "admin123")
+    @Schema(description = "Senha do operador.", example = "********")
     @NotBlank(message = "Informe a senha.")
     private String password;
 }

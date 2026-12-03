@@ -120,9 +120,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DisabledException.class)
     public ResponseEntity<ApiError> handleDisabled(DisabledException ex) {
-        ApiError error = new ApiError(HttpStatus.UNAUTHORIZED.value(),
-                "Este operador está desativado. Procure um administrador.");
+        // Mesma mensagem genérica para evitar enumeração de contas inativas vs senha incorreta
+        ApiError error = new ApiError(HttpStatus.UNAUTHORIZED.value(), "Usuário ou senha inválidos.");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+    }
+
+    @ExceptionHandler(org.springframework.security.authentication.LockedException.class)
+    public ResponseEntity<ApiError> handleLocked(org.springframework.security.authentication.LockedException ex) {
+        ApiError error = new ApiError(HttpStatus.TOO_MANY_REQUESTS.value(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(error);
     }
 
     @ExceptionHandler(AuthenticationException.class)
@@ -183,6 +189,54 @@ public class GlobalExceptionHandler {
                 ex.getMessage()
         );
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+    }
+
+    @ExceptionHandler(SupplierNotFoundException.class)
+    public ResponseEntity<ApiError> handleSupplierNotFound(SupplierNotFoundException ex) {
+        ApiError error = new ApiError(HttpStatus.NOT_FOUND.value(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+    }
+
+    @ExceptionHandler(InvalidSupplierException.class)
+    public ResponseEntity<ApiError> handleInvalidSupplier(InvalidSupplierException ex) {
+        ApiError error = new ApiError(HttpStatus.BAD_REQUEST.value(), ex.getMessage());
+        return ResponseEntity.badRequest().body(error);
+    }
+
+    @ExceptionHandler(InboundShipmentNotFoundException.class)
+    public ResponseEntity<ApiError> handleInboundShipmentNotFound(InboundShipmentNotFoundException ex) {
+        ApiError error = new ApiError(HttpStatus.NOT_FOUND.value(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+    }
+
+    @ExceptionHandler(InvalidInboundShipmentException.class)
+    public ResponseEntity<ApiError> handleInvalidInboundShipment(InvalidInboundShipmentException ex) {
+        ApiError error = new ApiError(HttpStatus.BAD_REQUEST.value(), ex.getMessage());
+        return ResponseEntity.badRequest().body(error);
+    }
+
+    @ExceptionHandler(InboundShipmentAlreadyCompletedException.class)
+    public ResponseEntity<ApiError> handleInboundShipmentAlreadyCompleted(InboundShipmentAlreadyCompletedException ex) {
+        ApiError error = new ApiError(HttpStatus.CONFLICT.value(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+    }
+
+    @ExceptionHandler(PreOrderNotFoundException.class)
+    public ResponseEntity<ApiError> handlePreOrderNotFound(PreOrderNotFoundException ex) {
+        ApiError error = new ApiError(HttpStatus.NOT_FOUND.value(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+    }
+
+    @ExceptionHandler(InvalidPreOrderException.class)
+    public ResponseEntity<ApiError> handleInvalidPreOrder(InvalidPreOrderException ex) {
+        ApiError error = new ApiError(HttpStatus.BAD_REQUEST.value(), ex.getMessage());
+        return ResponseEntity.badRequest().body(error);
+    }
+
+    @ExceptionHandler(PreOrderAlreadyConvertedException.class)
+    public ResponseEntity<ApiError> handlePreOrderAlreadyConverted(PreOrderAlreadyConvertedException ex) {
+        ApiError error = new ApiError(HttpStatus.CONFLICT.value(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

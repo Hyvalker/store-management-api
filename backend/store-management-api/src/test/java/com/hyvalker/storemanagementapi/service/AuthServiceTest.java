@@ -122,6 +122,28 @@ class AuthServiceTest {
         verifyNoInteractions(jwtService);
     }
 
+    @Test
+    @DisplayName("Deve permitir até 4 erros sem espera e aplicar cooldown de 1 minuto após 5 tentativas falhas")
+    void shouldApplyProgressiveCooldownEveryFiveFailedAttempts() {
+        LoginRequest request = new LoginRequest();
+        request.setUsername("bruteforce_target");
+        request.setPassword("wrong");
+
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new BadCredentialsException("Usuário ou senha incorretos"));
+
+        // 5 falhas consecutivas lançam BadCredentialsException
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> authService.login(request))
+                    .isInstanceOf(BadCredentialsException.class);
+        }
+
+        // A 6ª tentativa imediata deve ser bloqueada pelo cooldown de 1 minuto (LockedException)
+        assertThatThrownBy(() -> authService.login(request))
+                .isInstanceOf(org.springframework.security.authentication.LockedException.class)
+                .hasMessageContaining("Aguarde");
+    }
+
     // ==========================================
     // CHANGE PASSWORD TESTS
     // ==========================================

@@ -9,7 +9,7 @@ import lombok.Data;
 @Data
 public class ChangePasswordRequest {
 
-    @Schema(description = "Senha atual, para confirmar a identidade.", example = "admin123")
+    @Schema(description = "Senha atual, para confirmar a identidade.", example = "SenhaAtual#2026")
     @NotBlank(message = "Informe a senha atual.")
     private String currentPassword;
 

@@ -34,9 +34,18 @@ public class JwtService {
     private final SecretKey signingKey;
     private final long expirationMs;
 
+    private static final java.util.Set<String> FORBIDDEN_DEFAULT_SECRETS = java.util.Set.of(
+            "YmFtYmEtYXF1YS1kZXYtc2VjcmV0LWtleS1mb3ItbG9jYWwtZGV2ZWxvcG1lbnQtb25seS0yMDI2",
+            "YmFtYmEtYXF1YS1zdXBlci1zZWNyZXQtand0LWtleS0yMDI2LWZvci1wcm9kdWN0aW9uLWFuZC1kZXZlbG9wbWVudA=="
+    );
+
     public JwtService(@Value("${security.jwt.secret}") String base64Secret,
                       @Value("${security.jwt.expiration-ms:43200000}") long expirationMs) {
-        byte[] keyBytes = Decoders.BASE64.decode(base64Secret);
+        if (base64Secret == null || base64Secret.isBlank() || FORBIDDEN_DEFAULT_SECRETS.contains(base64Secret.trim())) {
+            throw new IllegalStateException(
+                    "security.jwt.secret deve ser configurada com uma chave exclusiva e não pode usar chaves de exemplo públicas.");
+        }
+        byte[] keyBytes = Decoders.BASE64.decode(base64Secret.trim());
         if (keyBytes.length < 32) {
             // HS256 exige no mínimo 256 bits (32 bytes) de chave.
             throw new IllegalStateException(

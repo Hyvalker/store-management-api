@@ -235,4 +235,31 @@ class OperatorServiceTest {
         assertThatThrownBy(() -> operatorService.resetPassword(999L, new ResetPasswordRequest()))
                 .isInstanceOf(OperatorNotFoundException.class);
     }
+
+    @Test
+    @DisplayName("Deve impedir que ADMIN comum promova conta para SUPER_ADMIN ou altere um SUPER_ADMIN")
+    void shouldPreventRegularAdminFromEscalatingToOrModifyingSuperAdmin() {
+        Operator regularAdmin = createOperator(2L, "Marcelo", "marcelo", OperatorRole.ADMIN, true);
+        Operator superAdmin = createOperator(1L, "Dev Master", "admin", OperatorRole.SUPER_ADMIN, true);
+
+        CreateOperatorRequest createReq = new CreateOperatorRequest();
+        createReq.setName("Fake Super");
+        createReq.setUsername("fakesuper");
+        createReq.setPassword("123456");
+        createReq.setRole(OperatorRole.SUPER_ADMIN);
+
+        assertThatThrownBy(() -> operatorService.create(createReq, regularAdmin))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+
+        when(operatorRepository.findById(1L)).thenReturn(Optional.of(superAdmin));
+
+        ResetPasswordRequest resetReq = new ResetPasswordRequest();
+        resetReq.setNewPassword("hacked123");
+
+        assertThatThrownBy(() -> operatorService.resetPassword(1L, resetReq, regularAdmin))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+
+        assertThatThrownBy(() -> operatorService.deactivate(1L, regularAdmin))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
 }

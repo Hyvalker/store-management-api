@@ -70,45 +70,67 @@ public class SecurityConfig {
 
                         // Rotas públicas
                         .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
-                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/error").permitAll()
-                        // Imagens de produtos públicas para tags <img> e PDF/encarte do catálogo
+                        // Imagens de produtos e pré-pedidos públicas para tags <img> e PDF/encarte do catálogo
                         .requestMatchers(HttpMethod.GET, "/products/*/image").permitAll()
                         .requestMatchers(HttpMethod.HEAD, "/products/*/image").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/pre-orders/items/*/image").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/pre-orders/items/*/image").permitAll()
+
+                        // Portal do Cliente (PWA / Meu Aquário): autenticado via link mágico ou número de WhatsApp
+                        .requestMatchers("/client-portal/**").permitAll()
+
+                        // Qualquer operador autenticado pode alterar a própria senha
+                        .requestMatchers(HttpMethod.PATCH, "/auth/me/password").authenticated()
 
                         // Curadoria visual de produtos: operadores e administradores autenticados podem enviar ou remover
                         .requestMatchers(HttpMethod.POST, "/products/*/image").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/products/*/image").authenticated()
 
-                        // Somente ADMIN ou SUPER_ADMIN: gestão de operadores e painel gerencial (faturamento/lucro)
-                        .requestMatchers("/operators/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
-                        .requestMatchers("/dashboard/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        // Documentação da API Swagger / OpenAPI (Dev e Administradores)
+                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").hasAnyRole("SUPER_ADMIN", "ADMIN")
 
-                        // Edição cadastral e curadoria (nome, código de barras, subcategoria, foto) permitida para operadores autenticados
-                        .requestMatchers(HttpMethod.PUT, "/products/**").authenticated()
+                        // Catálogo sanitizado de pré-pedidos para o gerador de encartes interno (sem custos/fornecedores)
+                        .requestMatchers(HttpMethod.GET, "/pre-orders/catalog-items").authenticated()
 
-                        // Somente ADMIN ou SUPER_ADMIN: cadastro inicial, desativação e reativação de produtos
-                        .requestMatchers(HttpMethod.POST, "/products").hasAnyRole("ADMIN", "SUPER_ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/products/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
-                        .requestMatchers(HttpMethod.PATCH, "/products/*/reactivate").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        // Somente ADMIN (Lojista / Gerência): gestão de operadores, painel gerencial, notas, fornecedores, remessas e pedidos (pré-remessas)
+                        .requestMatchers("/operators/**").hasRole("ADMIN")
+                        .requestMatchers("/dashboard/**").hasRole("ADMIN")
+                        .requestMatchers("/supplier-invoices/**").hasRole("ADMIN")
+                        .requestMatchers("/suppliers/**").hasRole("ADMIN")
+                        .requestMatchers("/inbound-shipments/**").hasRole("ADMIN")
+                        .requestMatchers("/pre-orders/**").hasRole("ADMIN")
 
-                        // Somente ADMIN ou SUPER_ADMIN: desativar e reativar clientes
-                        .requestMatchers(HttpMethod.DELETE, "/users/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
-                        .requestMatchers(HttpMethod.PATCH, "/users/*/reactivate").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        // Somente ADMIN: registro e histórico de perdas/baixas de estoque
+                        .requestMatchers("/products/stock-loss").hasRole("ADMIN")
 
-                        // Somente ADMIN ou SUPER_ADMIN: salvar/atualizar configurações globais da loja
-                        .requestMatchers(HttpMethod.PUT, "/settings/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        // Somente ADMIN: edição cadastral (nome, código de barras, subcategoria) e gestão do catálogo de produtos
+                        .requestMatchers(HttpMethod.PUT, "/products/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/products").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/products/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/products/*/reactivate").hasRole("ADMIN")
+
+                        // Somente ADMIN: desativar e reativar clientes e excluir aquários
+                        .requestMatchers(HttpMethod.DELETE, "/users/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/users/*/reactivate").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/aquariums/**").hasRole("ADMIN")
+
+                        // Somente ADMIN: salvar/atualizar configurações globais da loja
+                        .requestMatchers(HttpMethod.PUT, "/settings/**").hasRole("ADMIN")
 
                         // Somente SUPER_ADMIN (Desenvolvedor): resolução, reabertura e exclusão de demandas/anotações do sistema
                         .requestMatchers(HttpMethod.PATCH, "/system-notes/*/resolve").hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/system-notes/*/reopen").hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/system-notes/**").hasRole("SUPER_ADMIN")
 
-                        // Somente ADMIN ou SUPER_ADMIN: exclusão de notas fiscais de fornecedor
-                        .requestMatchers(HttpMethod.DELETE, "/supplier-invoices/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        // Operações de PDV / Vendas e Clientes: restritas à equipe que opera a loja (ADMIN e OPERATOR)
+                        .requestMatchers(HttpMethod.POST, "/orders").hasAnyRole("ADMIN", "OPERATOR")
+                        .requestMatchers("/orders/**").hasAnyRole("ADMIN", "OPERATOR")
+                        .requestMatchers(HttpMethod.POST, "/products/stock-entry").hasAnyRole("ADMIN", "OPERATOR")
+                        .requestMatchers("/users/**").hasAnyRole("ADMIN", "OPERATOR")
+                        .requestMatchers("/aquariums/**").hasAnyRole("ADMIN", "OPERATOR")
 
-                        // Todo o resto (vendas, reposição, clientes, aquários, leitura de configurações, criação de anotações...) exige apenas estar logado.
-                        // Obs.: o ESTORNO de pedidos pagos é verificado dentro do OrderController.
+                        // Todo o resto (consulta do catálogo de produtos, fotos, visualização de configurações, criação de anotações) exige estar logado.
                         .anyRequest().authenticated())
 
                 // Coloca o filtro JWT ANTES do filtro padrão de usuário/senha do Spring.

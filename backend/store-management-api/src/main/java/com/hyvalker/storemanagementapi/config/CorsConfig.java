@@ -22,7 +22,7 @@ public class CorsConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.cors.allowed-origins:http://localhost:5173}") List<String> allowedOrigins) {
+            @Value("${app.cors.allowed-origins:*}") List<String> allowedOrigins) {
 
         CorsConfiguration config = new CorsConfiguration();
         if (allowedOrigins.contains("*") || allowedOrigins.stream().anyMatch(o -> o.contains("*"))) {
@@ -30,8 +30,9 @@ public class CorsConfig {
         } else {
             config.setAllowedOrigins(allowedOrigins);
         }
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"));
+        config.setAllowedHeaders(List.of("*"));
+        config.setExposedHeaders(List.of("*"));
         config.setMaxAge(3600L); // navegador pode cachear o preflight por 1h
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
