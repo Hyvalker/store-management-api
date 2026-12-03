@@ -14,9 +14,9 @@ import {
     Trash2,
     Camera
 } from 'lucide-react'
-import {createProduct, uploadProductImage} from '../../services/productService'
+import {createProduct, uploadProductImage, generateInternalBarcode} from '../../services/productService'
 import {createSystemNote} from '../../services/systemNoteService'
-import type {CreateProductRequest, ProductType} from '../../types/product'
+import type {CreateProductRequest, ProductType, SubCategory} from '../../types/product'
 import {searchMasterSpecies, type MasterSpecies} from '../../data/speciesMasterCatalog'
 import {getSubCategoryLabel, getAnimalImage} from '../../utils/animalImages'
 import {useAuth} from '../../contexts/AuthContext'
@@ -32,11 +32,26 @@ function ProductForm({onSuccess}: ProductFormProps) {
     const {toast} = useToast()
     const [name, setName] = useState('')
     const [type, setType] = useState<ProductType>('PRODUCT')
+    const [subCategory, setSubCategory] = useState<SubCategory | ''>('')
     const [quantity, setQuantity] = useState('')
     const [costPrice, setCostPrice] = useState('')
     const [salePrice, setSalePrice] = useState('')
     const [profitMargin, setProfitMargin] = useState('')
     const [barcode, setBarcode] = useState('')
+    const [generatingBarcode, setGeneratingBarcode] = useState(false)
+
+    async function handleGenerateBarcode() {
+        setGeneratingBarcode(true)
+        try {
+            const code = await generateInternalBarcode()
+            setBarcode(code)
+            toast.info(`Código interno gerado: ${code}`, 'Código de Barras')
+        } catch {
+            toast.error('Não foi possível gerar código automático.', 'Erro')
+        } finally {
+            setGeneratingBarcode(false)
+        }
+    }
     const [customImageSlug, setCustomImageSlug] = useState('')
     const [customImagePreview, setCustomImagePreview] = useState<string | null>(null)
     const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null)
@@ -79,12 +94,21 @@ function ProductForm({onSuccess}: ProductFormProps) {
     function handleSelectSpecies(sp: MasterSpecies) {
         setName(sp.name)
         setType('LIVING')
+        setSubCategory(sp.subCategory)
         setSelectedSpecies(sp)
         setShowSuggestions(false)
         toast.info(
             `Espécie selecionada: ${sp.commonName} (${getSubCategoryLabel(sp.subCategory)})`,
             'Catálogo Mestre'
         )
+    }
+
+    function handleTypeChange(newType: ProductType) {
+        setType(newType)
+        setSubCategory('')
+        if (newType === 'PRODUCT') {
+            setSelectedSpecies(null)
+        }
     }
 
     function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -124,11 +148,22 @@ function ProductForm({onSuccess}: ProductFormProps) {
         setSuccess(false)
 
         try {
-            // Auto-resolução da espécie pelo catálogo mestre se o operador digitou o nome diretamente
-            const matchedSpecies = selectedSpecies || searchMasterSpecies(name.trim(), 1)[0]
-            const resolvedType = matchedSpecies ? matchedSpecies.type : type
-            const resolvedSubCategory = matchedSpecies?.subCategory || (type === 'LIVING' ? 'OTHER_LIVING' : undefined)
-            const resolvedImageSlug = customImageSlug.trim() || matchedSpecies?.imageSlug
+            // Respeita estritamente a decisão manual de tipo e subcategoria do lojista.
+            // Se o tipo for PRODUCT, nunca busca automaticamente no catálogo de seres vivos.
+            const matchedSpecies =
+                type === 'LIVING'
+                    ? selectedSpecies || searchMasterSpecies(name.trim(), 1)[0]
+                    : null
+            const resolvedType: ProductType = type
+            const resolvedSubCategory: SubCategory | undefined =
+                subCategory !== ''
+                    ? subCategory
+                    : type === 'LIVING'
+                    ? matchedSpecies?.subCategory
+                    : undefined
+            const resolvedImageSlug =
+                customImageSlug.trim() ||
+                (type === 'LIVING' ? matchedSpecies?.imageSlug : undefined)
 
             const data: CreateProductRequest = {
                 name: name.trim(),
@@ -144,11 +179,11 @@ function ProductForm({onSuccess}: ProductFormProps) {
             if (cost === 0) {
                 // Para custo zero o backend exige apenas preço de venda
                 data.salePrice = Number(salePrice || 0)
-            } else if (lastEditedPriceField === 'salePrice' && salePrice && Number(salePrice) >= 0) {
+            } else if (lastEditedPriceField === 'salePrice' && salePrice !== '' && Number(salePrice) >= 0) {
                 data.salePrice = Number(salePrice)
-            } else if (profitMargin && Number(profitMargin) >= 0) {
+            } else if (profitMargin !== '' && Number(profitMargin) >= 0) {
                 data.profitMargin = Number(profitMargin)
-            } else if (salePrice && Number(salePrice) >= 0) {
+            } else if (salePrice !== '' && Number(salePrice) >= 0) {
                 data.salePrice = Number(salePrice)
             }
 
@@ -182,6 +217,7 @@ function ProductForm({onSuccess}: ProductFormProps) {
 
             setName('')
             setType('PRODUCT')
+            setSubCategory('')
             setSelectedSpecies(null)
             setSpeciesSuggestions([])
             setShowSuggestions(false)
@@ -217,16 +253,20 @@ function ProductForm({onSuccess}: ProductFormProps) {
     function handleCostPriceChange(value: string) {
         setCostPrice(value)
         const cost = Number(value)
-        if (!cost || cost <= 0) return
+        if (value === '' || isNaN(cost) || cost <= 0) return
 
-        if (lastEditedPriceField === 'salePrice' && salePrice) {
+        if (lastEditedPriceField === 'salePrice' && salePrice !== '') {
             const sale = Number(salePrice)
-            const margin = ((sale - cost) / cost) * 100
-            setProfitMargin(margin.toFixed(2))
-        } else if (lastEditedPriceField === 'profitMargin' && profitMargin) {
+            if (!isNaN(sale) && sale >= 0) {
+                const margin = ((sale - cost) / cost) * 100
+                setProfitMargin(margin.toFixed(2))
+            }
+        } else if (lastEditedPriceField === 'profitMargin' && profitMargin !== '') {
             const margin = Number(profitMargin)
-            const sale = cost * (1 + margin / 100)
-            setSalePrice(sale.toFixed(2))
+            if (!isNaN(margin) && margin >= 0) {
+                const sale = cost * (1 + margin / 100)
+                setSalePrice(sale.toFixed(2))
+            }
         }
     }
 
@@ -236,7 +276,7 @@ function ProductForm({onSuccess}: ProductFormProps) {
 
         const cost = Number(costPrice)
         const sale = Number(value)
-        if (!cost || cost <= 0 || !sale || sale < 0) return
+        if (costPrice === '' || isNaN(cost) || cost <= 0 || value === '' || isNaN(sale) || sale < 0) return
 
         const margin = ((sale - cost) / cost) * 100
         setProfitMargin(margin.toFixed(2))
@@ -248,7 +288,7 @@ function ProductForm({onSuccess}: ProductFormProps) {
 
         const cost = Number(costPrice)
         const margin = Number(value)
-        if (!cost || cost <= 0 || !margin || margin < 0) return
+        if (costPrice === '' || isNaN(cost) || cost <= 0 || value === '' || isNaN(margin) || margin < 0) return
 
         const sale = cost * (1 + margin / 100)
         setSalePrice(sale.toFixed(2))
@@ -419,7 +459,7 @@ function ProductForm({onSuccess}: ProductFormProps) {
                         <select
                             id="new-type"
                             value={type}
-                            onChange={(e) => setType(e.target.value as ProductType)}
+                            onChange={(e) => handleTypeChange(e.target.value as ProductType)}
                             className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all font-medium"
                         >
                             <option value="PRODUCT">Produto (Ração, Equipamento, Sal)</option>
@@ -428,20 +468,66 @@ function ProductForm({onSuccess}: ProductFormProps) {
                     </div>
                 </div>
 
-                {/* Bloco 2: Código e Quantidade Inicial */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Bloco 2: Subcategoria, Código e Quantidade Inicial */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
-                        <label htmlFor="new-barcode" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                            Código de Barras ou Identificador (Opcional)
+                        <label htmlFor="new-subcategory" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                            Subcategoria (Opcional / Automática)
                         </label>
+                        <select
+                            id="new-subcategory"
+                            value={subCategory}
+                            onChange={(e) => setSubCategory(e.target.value as SubCategory | '')}
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all font-medium"
+                        >
+                            <option value="">Automática pelo Nome</option>
+                            {type === 'LIVING' ? (
+                                <>
+                                    <option value="CORAL">Corais & Anêmonas</option>
+                                    <option value="MARINE_FISH">Peixes Marinhos</option>
+                                    <option value="FRESHWATER_FISH">Peixes de Água Doce</option>
+                                    <option value="MARINE_INVERTEBRATE">Invertebrados Marinhos</option>
+                                    <option value="FRESHWATER_INVERTEBRATE">Invertebrados de Água Doce</option>
+                                    <option value="PLANT">Plantas Aquáticas</option>
+                                    <option value="OTHER_LIVING">Outros Seres Vivos</option>
+                                </>
+                            ) : (
+                                <>
+                                    <option value="EQUIPMENT">Equipamentos</option>
+                                    <option value="SUPPLY">Suprimentos & Alimentos</option>
+                                    <option value="OTHER_PRODUCT">Outros Produtos</option>
+                                </>
+                            )}
+                        </select>
+                    </div>
+
+                    <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                            <label htmlFor="new-barcode" className="block text-xs font-semibold text-slate-700">
+                                Código de Barras (Opcional)
+                            </label>
+                            <button
+                                type="button"
+                                onClick={handleGenerateBarcode}
+                                disabled={generatingBarcode}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 hover:text-sky-700 disabled:opacity-50 cursor-pointer"
+                                title="Gerar código interno EAN-13 no padrão GS1 (prefixo 20) com dígito verificador"
+                            >
+                                <Sparkles className="h-3 w-3" />
+                                <span>{generatingBarcode ? 'Gerando...' : 'Gerar Código Interno'}</span>
+                            </button>
+                        </div>
                         <input
                             id="new-barcode"
                             type="text"
                             value={barcode}
                             onChange={(e) => setBarcode(e.target.value)}
-                            placeholder="Ex: 7891234567890"
+                            placeholder="Deixe em branco para gerar automaticamente ao salvar"
                             className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all font-mono placeholder:text-slate-400"
                         />
+                        <span className="text-[11px] text-slate-400 mt-1 block">
+                            Se deixar em branco, o sistema gera automaticamente um código EAN-13 interno exclusivo (sem colisão com produtos comerciais).
+                        </span>
                     </div>
 
                     <div>

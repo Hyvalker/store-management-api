@@ -1,4 +1,5 @@
 import {useState, useEffect, useRef, useMemo} from 'react'
+import {Link, useSearchParams} from 'react-router-dom'
 import {toJpeg} from 'html-to-image'
 import {jsPDF} from 'jspdf'
 import {
@@ -15,14 +16,24 @@ import {
     ChevronLeft,
     ChevronRight,
     Image as ImageIcon,
-    Eye
+    Eye,
+    ClipboardList,
+    Store
 } from 'lucide-react'
 import {getProducts} from '../../services/productService'
-import {getPaymentDiscounts, fetchPaymentDiscounts} from '../../services/settingsService'
+import {getOpenPreOrderCatalogItems} from '../../services/preOrderService'
+import {
+    getPaymentDiscounts,
+    fetchPaymentDiscounts,
+    applyPriceRounding,
+    type PriceRoundingRule
+} from '../../services/settingsService'
 import {getAnimalImage, getSubCategoryLabel} from '../../utils/animalImages'
 import type {Product, SubCategory, ProductType} from '../../types/product'
+import type {ClientPreOrderItem} from '../../types/preOrder'
 import {matchesSearch} from '../../utils/searchUtils'
 import {useToast} from '../../contexts/ToastContext'
+import {useAuth} from '../../contexts/AuthContext'
 
 export interface CatalogItem {
     id: number
@@ -32,6 +43,16 @@ export interface CatalogItem {
     image?: string | null
     subCategory?: SubCategory
     type?: ProductType
+    isPreOrder?: boolean
+    expectedArrivalDate?: string | null
+    preOrderTitle?: string
+}
+
+function formatShortDate(dateStr?: string | null): string | null {
+    if (!dateStr) return null
+    const parts = dateStr.split('T')[0].split('-')
+    if (parts.length !== 3) return null
+    return `${parts[2]}/${parts[1]}`
 }
 
 const CATEGORY_ORDER: SubCategory[] = [
@@ -40,7 +61,6 @@ const CATEGORY_ORDER: SubCategory[] = [
     'FRESHWATER_FISH',
     'MARINE_INVERTEBRATE',
     'FRESHWATER_INVERTEBRATE',
-    'INVERTEBRATE',
     'PLANT',
     'OTHER_LIVING',
     'EQUIPMENT',
@@ -50,7 +70,19 @@ const CATEGORY_ORDER: SubCategory[] = [
 
 function Catalog() {
     const {toast} = useToast()
+    const {isAdmin} = useAuth()
+    const [searchParams] = useSearchParams()
+
+    const initialMode = searchParams.get('mode') === 'preorders' ? 'preorders' : 'stock'
+    const initialPreOrderIdParam = searchParams.get('preOrderId')
+    const initialPreOrderId = initialPreOrderIdParam ? Number(initialPreOrderIdParam) : 'ALL'
+
+    const [catalogSource, setCatalogSource] = useState<'stock' | 'preorders'>(initialMode)
     const [products, setProducts] = useState<Product[]>([])
+    const [preOrderItems, setPreOrderItems] = useState<ClientPreOrderItem[]>([])
+    const [selectedPreOrderFilter, setSelectedPreOrderFilter] = useState<number | 'ALL'>(
+        typeof initialPreOrderId === 'number' && !isNaN(initialPreOrderId) ? initialPreOrderId : 'ALL'
+    )
     const [loading, setLoading] = useState(true)
     const [selectedItems, setSelectedItems] = useState<CatalogItem[]>([])
 
@@ -59,11 +91,18 @@ function Catalog() {
     const [highlightedIndex, setHighlightedIndex] = useState(0)
 
     // Catalog custom options
-    const [catalogTitle, setCatalogTitle] = useState('DISPONÍVEIS NA LOJA')
-    const [catalogSubtitle, setCatalogSubtitle] = useState('Consulte disponibilidade • WhatsApp Bamba Aqua')
+    const [catalogTitle, setCatalogTitle] = useState(
+        initialMode === 'preorders' ? 'PRÉ-PEDIDOS • EM BREVE' : 'DISPONÍVEIS NA LOJA'
+    )
+    const [catalogSubtitle, setCatalogSubtitle] = useState(
+        initialMode === 'preorders'
+            ? 'Reserve antecipadamente • WhatsApp Bamba Aqua'
+            : 'Consulte disponibilidade • WhatsApp Bamba Aqua'
+    )
     const [cardPriceLabel, setCardPriceLabel] = useState<'card' | 'installments'>('card')
     const [numInstallments, setNumInstallments] = useState(10)
     const [pixDiscountPercent, setPixDiscountPercent] = useState(10)
+    const [priceRounding, setPriceRounding] = useState<PriceRoundingRule>('none')
     const [groupByCategory, setGroupByCategory] = useState(false)
     const [itemsPerPage, setItemsPerPage] = useState<number>(9)
     const [activePreviewPage, setActivePreviewPage] = useState<number>(0)
@@ -87,8 +126,52 @@ function Catalog() {
             }),
             subCategory: p.subCategory,
             type: p.type,
+            isPreOrder: false,
         }
     }
+
+    function preOrderItemToCatalogItem(it: ClientPreOrderItem): CatalogItem {
+        return {
+            id: it.id,
+            name: it.name,
+            salePrice: Number(it.salePrice || 0),
+            quantity: it.quantity,
+            image: getAnimalImage({
+                name: it.name,
+                imageSlug: it.imageSlug,
+                subCategory: (it.subCategory || it.subcategory) as SubCategory,
+                type: it.type || it.category,
+            }),
+            subCategory: (it.subCategory || it.subcategory) as SubCategory | undefined,
+            type: it.type,
+            isPreOrder: true,
+            expectedArrivalDate: it.expectedArrivalDate,
+            preOrderTitle: it.preOrderTitle,
+        }
+    }
+
+    const availablePreOrders = useMemo(() => {
+        const map = new Map<number, {id: number; title: string; count: number; expectedArrivalDate?: string | null}>()
+        for (const it of preOrderItems) {
+            const existing = map.get(it.preOrderId)
+            if (existing) {
+                existing.count += 1
+            } else {
+                map.set(it.preOrderId, {
+                    id: it.preOrderId,
+                    title: it.preOrderTitle || `Pedido #${it.preOrderId}`,
+                    count: 1,
+                    expectedArrivalDate: it.expectedArrivalDate
+                })
+            }
+        }
+        return Array.from(map.values())
+    }, [preOrderItems])
+
+    const filteredPreOrderPool = useMemo(() => {
+        if (selectedPreOrderFilter === 'ALL') return preOrderItems
+        return preOrderItems.filter((it) => it.preOrderId === selectedPreOrderFilter)
+    }, [preOrderItems, selectedPreOrderFilter])
 
     // Sorted items respecting category order when groupByCategory is true
     const sortedSelectedItems = useMemo(() => {
@@ -124,13 +207,28 @@ function Catalog() {
         try {
             const discounts = getPaymentDiscounts()
             setPixDiscountPercent(discounts.pix || 10)
+            setPriceRounding(discounts.rounding || 'none')
             fetchPaymentDiscounts()
-                .then((d) => setPixDiscountPercent(d.pix ?? 10))
+                .then((d) => {
+                    setPixDiscountPercent(d.pix ?? 10)
+                    setPriceRounding(d.rounding || 'none')
+                })
                 .catch(() => {})
 
-            const prods = await getProducts()
+            const [prods, preItems] = await Promise.all([
+                getProducts(),
+                getOpenPreOrderCatalogItems().catch(() => [])
+            ])
             setProducts(prods)
-            // Catálogo inicia 100% vazio conforme solicitação
+            setPreOrderItems(preItems)
+
+            if (initialMode === 'preorders' && typeof initialPreOrderId === 'number' && !isNaN(initialPreOrderId)) {
+                const scoped = preItems.filter((it) => it.preOrderId === initialPreOrderId)
+                if (scoped.length > 0) {
+                    setSelectedItems(scoped.map(preOrderItemToCatalogItem))
+                    setGroupByCategory(true)
+                }
+            }
         } catch (err) {
             console.error('Erro ao carregar produtos para catálogo', err)
         } finally {
@@ -140,50 +238,89 @@ function Catalog() {
 
     useEffect(() => {
         loadData()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
-    // Selecionar todos os seres vivos com estoque e agrupar automaticamente por categoria
-    function handleSelectAllLiving() {
-        const allLiving = products
-            .filter((p) => p.type === 'LIVING' && p.quantity > 0)
-            .map(toCatalogItem)
+    function handleSwitchSource(nextSource: 'stock' | 'preorders') {
+        if (nextSource === catalogSource) return
+        setCatalogSource(nextSource)
+        setSelectedItems([])
+        setSearchTerm('')
+        setActivePreviewPage(0)
+        if (nextSource === 'preorders') {
+            setCatalogTitle('PRÉ-PEDIDOS • EM BREVE')
+            setCatalogSubtitle('Reserve antecipadamente • WhatsApp Bamba Aqua')
+        } else {
+            setCatalogTitle('DISPONÍVEIS NA LOJA')
+            setCatalogSubtitle('Consulte disponibilidade • WhatsApp Bamba Aqua')
+        }
+    }
 
-        setSelectedItems(allLiving)
+    // Selecionar todos os seres vivos (estoque positivo OU pré-pedidos em aberto) e agrupar por categoria
+    function handleSelectAllLiving() {
+        if (catalogSource === 'preorders') {
+            const allLiving = filteredPreOrderPool
+                .filter((p) => p.type === 'LIVING')
+                .map(preOrderItemToCatalogItem)
+            setSelectedItems(allLiving)
+        } else {
+            const allLiving = products
+                .filter((p) => p.type === 'LIVING' && p.quantity > 0)
+                .map(toCatalogItem)
+            setSelectedItems(allLiving)
+        }
         setGroupByCategory(true)
         setActivePreviewPage(0)
     }
 
     // Selecionar por subcategoria específica
     function handleSelectSubCategory(subCategory: SubCategory) {
-        const filtered = products
-            .filter((p) => p.subCategory === subCategory && p.quantity > 0)
-            .map(toCatalogItem)
-
-        setSelectedItems(filtered)
+        if (catalogSource === 'preorders') {
+            const filtered = filteredPreOrderPool
+                .filter((p) => (p.subCategory || p.subcategory) === subCategory)
+                .map(preOrderItemToCatalogItem)
+            setSelectedItems(filtered)
+        } else {
+            const filtered = products
+                .filter((p) => p.subCategory === subCategory && p.quantity > 0)
+                .map(toCatalogItem)
+            setSelectedItems(filtered)
+        }
         setGroupByCategory(false)
         setActivePreviewPage(0)
     }
 
-    // Selecionar todos os equipamentos e insumos com estoque
+    // Selecionar todos os equipamentos e insumos
     function handleSelectAllProducts() {
-        const allProducts = products
-            .filter((p) => p.type === 'PRODUCT' && p.quantity > 0)
-            .map(toCatalogItem)
-
-        setSelectedItems(allProducts)
+        if (catalogSource === 'preorders') {
+            const allProducts = filteredPreOrderPool
+                .filter((p) => p.type === 'PRODUCT')
+                .map(preOrderItemToCatalogItem)
+            setSelectedItems(allProducts)
+        } else {
+            const allProducts = products
+                .filter((p) => p.type === 'PRODUCT' && p.quantity > 0)
+                .map(toCatalogItem)
+            setSelectedItems(allProducts)
+        }
         setGroupByCategory(true)
         setActivePreviewPage(0)
     }
 
-    // Add specific product from search
-    function handleAddItem(product: Product) {
-        if (selectedItems.some((item) => item.id === product.id)) {
+    // Selecionar todos os itens do pré-pedido filtrado
+    function handleSelectAllPreOrderItems() {
+        setSelectedItems(filteredPreOrderPool.map(preOrderItemToCatalogItem))
+        setGroupByCategory(true)
+        setActivePreviewPage(0)
+    }
+
+    // Add specific item from search
+    function handleAddCatalogItem(item: CatalogItem) {
+        if (selectedItems.some((existing) => existing.id === item.id)) {
             setSearchTerm('')
             return
         }
-
-        const newItem = toCatalogItem(product)
-        setSelectedItems((prev) => [...prev, newItem])
+        setSelectedItems((prev) => [...prev, item])
         setSearchTerm('')
         setHighlightedIndex(0)
     }
@@ -199,15 +336,24 @@ function Catalog() {
         setActivePreviewPage(0)
     }
 
-    // Autocomplete filter with smart search
-    const matchingProducts = searchTerm.trim()
-        ? products.filter((p) => matchesSearch(p.name, searchTerm, p.barcode))
-        : []
+    // Autocomplete filter with smart search (respeita a aba ativa: Estoque ou Pré-pedidos)
+    const matchingCatalogItems: CatalogItem[] = useMemo(() => {
+        if (!searchTerm.trim()) return []
+        if (catalogSource === 'preorders') {
+            return filteredPreOrderPool
+                .filter((p) => matchesSearch(p.name, searchTerm))
+                .map(preOrderItemToCatalogItem)
+        }
+        return products
+            .filter((p) => matchesSearch(p.name, searchTerm, p.barcode))
+            .map(toCatalogItem)
+    }, [searchTerm, catalogSource, filteredPreOrderPool, products])
 
     // Calculate discounted PIX price
     function getPixPrice(price: number): string {
         const disc = (price * (100 - pixDiscountPercent)) / 100
-        return disc.toFixed(2).replace('.', ',')
+        const rounded = applyPriceRounding(disc, priceRounding)
+        return rounded.toFixed(2).replace('.', ',')
     }
 
     function getCardPrice(price: number): string {
@@ -215,13 +361,25 @@ function Catalog() {
     }
 
     function renderCatalogCard(item: CatalogItem) {
+        const installmentValue = applyPriceRounding(
+            item.salePrice / numInstallments,
+            priceRounding
+        )
+
         return (
             <div
                 key={item.id}
                 className="flex flex-col items-center bg-[#070a16] rounded-2xl p-2.5 border border-slate-800/80 shadow-md transition-all"
             >
                 {/* Photo Container */}
-                <div className="w-full aspect-4/3 rounded-xl overflow-hidden bg-slate-900 border border-slate-800/50 mb-2 flex items-center justify-center">
+                <div className="relative w-full aspect-4/3 rounded-xl overflow-hidden bg-slate-900 border border-slate-800/50 mb-2 flex items-center justify-center">
+                    {item.isPreOrder && (
+                        <span className="absolute top-1.5 right-1.5 z-10 px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[8px] font-black uppercase tracking-wider shadow-md">
+                            {formatShortDate(item.expectedArrivalDate)
+                                ? `Pré-pedido • ${formatShortDate(item.expectedArrivalDate)}`
+                                : 'Pré-pedido'}
+                        </span>
+                    )}
                     {item.image ? (
                         <>
                             <img
@@ -279,9 +437,7 @@ function Catalog() {
                     </p>
                     <p className="text-[10px] font-semibold text-slate-900/90 leading-tight">
                         {cardPriceLabel === 'installments'
-                            ? `${numInstallments}x sem juros: R$ ${(
-                                  item.salePrice / numInstallments
-                              )
+                            ? `${numInstallments}x sem juros: R$ ${installmentValue
                                   .toFixed(2)
                                   .replace('.', ',')}`
                             : `Cartão: R$ ${getCardPrice(item.salePrice)}`}
@@ -536,6 +692,77 @@ function Catalog() {
                 </div>
             </div>
 
+            {/* Catalog Source Tabs: Disponíveis na Loja vs Catálogo de Pré-pedidos */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/80 p-3 shadow-xs">
+                <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button
+                        type="button"
+                        onClick={() => handleSwitchSource('stock')}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            catalogSource === 'stock'
+                                ? 'bg-white text-sky-700 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        <Store className="h-4 w-4" />
+                        <span>Disponíveis na Loja</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => handleSwitchSource('preorders')}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            catalogSource === 'preorders'
+                                ? 'bg-white text-amber-800 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        <ClipboardList className="h-4 w-4 text-amber-600" />
+                        <span>Catálogo de Pré-pedidos</span>
+                        {preOrderItems.length > 0 && (
+                            <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full font-bold">
+                                {preOrderItems.length}
+                            </span>
+                        )}
+                    </button>
+                </div>
+
+                {catalogSource === 'preorders' && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        {availablePreOrders.length > 0 && (
+                            <select
+                                value={selectedPreOrderFilter}
+                                onChange={(e) => {
+                                    const val = e.target.value
+                                    setSelectedPreOrderFilter(val === 'ALL' ? 'ALL' : Number(val))
+                                    setSelectedItems([])
+                                    setActivePreviewPage(0)
+                                }}
+                                className="px-3 py-2 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-900 focus:outline-hidden"
+                            >
+                                <option value="ALL">
+                                    Todos os Pré-pedidos em Aberto ({preOrderItems.length} itens)
+                                </option>
+                                {availablePreOrders.map((po) => (
+                                    <option key={po.id} value={po.id}>
+                                        {po.title} ({po.count} {po.count === 1 ? 'item' : 'itens'})
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                        {isAdmin && (
+                            <Link
+                                to="/pre-orders"
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700"
+                            >
+                                <ClipboardList className="h-3.5 w-3.5 text-amber-600" />
+                                <span>Gerenciar Pedidos</span>
+                            </Link>
+                        )}
+                    </div>
+                )}
+            </div>
+
             {/* Main Layout: Configuration Left / Paged Preview Right */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {/* Control Panel (5 Cols) */}
@@ -554,12 +781,38 @@ function Catalog() {
 
                         {/* Quick Action Buttons */}
                         <div className="space-y-2.5">
+                            {catalogSource === 'preorders' && filteredPreOrderPool.length === 0 && (
+                                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                                    Nenhum pré-pedido em aberto encontrado no momento.
+                                    {isAdmin && (
+                                        <>
+                                            {' '}
+                                            <Link to="/pre-orders" className="font-bold underline">
+                                                Criar novo Pedido (Pré-Remessa) →
+                                            </Link>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+
                             <div className="flex flex-wrap gap-2">
+                                {catalogSource === 'preorders' && (
+                                    <button
+                                        type="button"
+                                        onClick={handleSelectAllPreOrderItems}
+                                        disabled={filteredPreOrderPool.length === 0}
+                                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl transition-all shadow-xs disabled:opacity-40 cursor-pointer"
+                                    >
+                                        <ClipboardList className="h-3.5 w-3.5 shrink-0" />
+                                        <span>Adicionar Todos os Itens do Pré-pedido ({filteredPreOrderPool.length})</span>
+                                    </button>
+                                )}
+
                                 <button
                                     type="button"
                                     onClick={handleSelectAllLiving}
                                     className="flex-1 min-w-[130px] flex items-center justify-center gap-1.5 px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold rounded-xl transition-all shadow-xs cursor-pointer"
-                                    title="Adicionar todos os seres vivos com estoque positivo"
+                                    title={catalogSource === 'preorders' ? 'Adicionar todos os seres vivos dos pré-pedidos' : 'Adicionar todos os seres vivos com estoque positivo'}
                                 >
                                     <Sparkles className="h-3.5 w-3.5 shrink-0" />
                                     <span>Todos os Seres Vivos</span>
@@ -617,11 +870,19 @@ function Catalog() {
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => handleSelectSubCategory('INVERTEBRATE')}
+                                    onClick={() => handleSelectSubCategory('MARINE_INVERTEBRATE')}
                                     className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/60 rounded-lg text-[11px] font-medium transition-all cursor-pointer"
-                                    title="Adicionar somente invertebrados com estoque positivo"
+                                    title="Adicionar somente invertebrados marinhos com estoque positivo"
                                 >
-                                    🦐 Invertebrados
+                                    🦐 Invertebrados Marinhos
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleSelectSubCategory('FRESHWATER_INVERTEBRATE')}
+                                    className="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200/60 rounded-lg text-[11px] font-medium transition-all cursor-pointer"
+                                    title="Adicionar somente invertebrados de água doce com estoque positivo"
+                                >
+                                    🐌 Invertebrados Água Doce
                                 </button>
                             </div>
                         </div>
@@ -642,19 +903,19 @@ function Catalog() {
                                         setHighlightedIndex(0)
                                     }}
                                     onKeyDown={(e) => {
-                                        if (matchingProducts.length === 0) return
+                                        if (matchingCatalogItems.length === 0) return
                                         if (e.key === 'ArrowDown') {
                                              e.preventDefault()
-                                            setHighlightedIndex((prev) => (prev + 1) % matchingProducts.length)
+                                            setHighlightedIndex((prev) => (prev + 1) % matchingCatalogItems.length)
                                         } else if (e.key === 'ArrowUp') {
                                             e.preventDefault()
                                             setHighlightedIndex(
-                                                (prev) => (prev - 1 + matchingProducts.length) % matchingProducts.length
+                                                (prev) => (prev - 1 + matchingCatalogItems.length) % matchingCatalogItems.length
                                             )
                                         } else if (e.key === 'Enter') {
                                             e.preventDefault()
-                                            if (highlightedIndex >= 0 && highlightedIndex < matchingProducts.length) {
-                                                handleAddItem(matchingProducts[highlightedIndex])
+                                            if (highlightedIndex >= 0 && highlightedIndex < matchingCatalogItems.length) {
+                                                handleAddCatalogItem(matchingCatalogItems[highlightedIndex])
                                             }
                                         } else if (e.key === 'Escape') {
                                             setSearchTerm('')
@@ -668,19 +929,19 @@ function Catalog() {
                             {/* Autocomplete Dropdown */}
                             {searchTerm.trim().length > 0 && (
                                 <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl border border-slate-200 shadow-xl z-30 max-h-52 overflow-y-auto divide-y divide-slate-100">
-                                    {matchingProducts.length === 0 ? (
+                                    {matchingCatalogItems.length === 0 ? (
                                         <div className="p-3 text-center text-xs text-slate-400">
                                             Nenhum animal ou produto encontrado.
                                         </div>
                                     ) : (
-                                        matchingProducts.slice(0, 8).map((p, index) => {
+                                        matchingCatalogItems.slice(0, 8).map((p, index) => {
                                             const isAlreadyAdded = selectedItems.some((item) => item.id === p.id)
                                             return (
                                                 <button
                                                     key={p.id}
                                                     type="button"
                                                     onMouseEnter={() => setHighlightedIndex(index)}
-                                                    onClick={() => handleAddItem(p)}
+                                                    onClick={() => handleAddCatalogItem(p)}
                                                     disabled={isAlreadyAdded}
                                                     className={`w-full px-3 py-2 text-left flex items-center justify-between text-xs transition-colors cursor-pointer ${
                                                         isAlreadyAdded
@@ -693,7 +954,7 @@ function Catalog() {
                                                     <div>
                                                         <p className="font-semibold">{p.name}</p>
                                                         <p className="text-[10px] text-slate-500">
-                                                            {p.type === 'LIVING' ? 'Ser-vivo' : 'Produto'} • Estoque: {p.quantity} un.
+                                                            {p.type === 'LIVING' ? 'Ser-vivo' : 'Produto'} • {p.isPreOrder ? `Previsto: ${p.quantity} un.` : `Estoque: ${p.quantity} un.`}
                                                         </p>
                                                     </div>
                                                     <div className="text-right">

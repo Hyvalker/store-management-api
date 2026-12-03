@@ -8,14 +8,17 @@ import com.hyvalker.storemanagementapi.model.ProductImage;
 import com.hyvalker.storemanagementapi.repository.ProductImageRepository;
 import com.hyvalker.storemanagementapi.repository.ProductRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -27,6 +30,10 @@ import java.util.Iterator;
 import java.util.Optional;
 import java.util.Set;
 
+/**
+ * Serviço responsável pelo processamento seguro, redimensionamento, compressão JPEG/PNG,
+ * prevenção contra ataques de bomba de descompressão (pixel flood) e armazenamento das fotos dos produtos.
+ */
 @Slf4j
 @Service
 @Transactional
@@ -41,6 +48,8 @@ public class ProductImageService {
 
     private static final long MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB max upload (phone cameras)
     private static final int MAX_DIMENSION = 1200; // 1200px max dimension for catalog speed
+    private static final int MAX_RAW_DIMENSION = 12000; // 12000px safety cap against decompression bombs
+    private static final long MAX_RAW_PIXELS = 50_000_000L; // 50MP safety cap against decompression bombs
 
     private final ProductImageRepository productImageRepository;
     private final ProductRepository productRepository;
@@ -53,11 +62,25 @@ public class ProductImageService {
         this.productRepository = productRepository;
     }
 
+    /**
+     * Recupera o registro da imagem personalizada armazenada para um determinado produto.
+     *
+     * @param productId Identificador do produto.
+     * @return Optional contendo a entidade ProductImage com dados binários ou vazio.
+     */
     @Transactional(readOnly = true)
     public Optional<ProductImage> getImage(Long productId) {
         return productImageRepository.findById(productId);
     }
 
+    /**
+     * Valida, comprime e armazena uma nova foto oficial para o produto, atualizando a URL de imagem.
+     *
+     * @param productId Identificador do produto.
+     * @param file      Arquivo multipart enviado no upload.
+     * @return DTO com os dados do produto e a nova URL de foto.
+     */
+    @CacheEvict(value = {"products_active_entities", "clientCatalog"}, allEntries = true)
     public ProductResponseDTO saveImage(Long productId, MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new InvalidProductException("Nenhum arquivo de imagem foi enviado.");
@@ -78,6 +101,7 @@ public class ProductImageService {
         try {
             byte[] bytes = file.getBytes();
             validateImageMagicBytes(bytes);
+            validateImageDimensions(bytes);
 
             // Compress and optimize image to ensure light storage and instant catalog loading
             byte[] optimizedBytes = optimizeImageIfNeeded(bytes, contentType);
@@ -123,6 +147,36 @@ public class ProductImageService {
 
         if (!isJpeg && !isPng && !isGif && !isWebp) {
             throw new InvalidProductException("O arquivo enviado não possui assinatura válida de imagem (JPEG, PNG, GIF ou WEBP).");
+        }
+    }
+
+    private void validateImageDimensions(byte[] bytes) {
+        try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            if (iis == null) {
+                return;
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+            if (!readers.hasNext()) {
+                return;
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(iis, true, true);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                long totalPixels = (long) width * (long) height;
+                if (width > MAX_RAW_DIMENSION || height > MAX_RAW_DIMENSION || totalPixels > MAX_RAW_PIXELS) {
+                    throw new InvalidProductException(
+                            "As dimensões da imagem (" + width + "x" + height + "px) excedem o limite máximo de segurança."
+                    );
+                }
+            } finally {
+                reader.dispose();
+            }
+        } catch (InvalidProductException e) {
+            throw e;
+        } catch (Exception e) {
+            log.debug("Leitura prévia de cabeçalho de dimensões não suportada para este formato; prosseguindo.", e);
         }
     }
 
@@ -205,6 +259,13 @@ public class ProductImageService {
         }
     }
 
+    /**
+     * Remove a foto personalizada oficial do produto do banco de dados e redefine o slug.
+     *
+     * @param productId Identificador do produto.
+     * @return DTO com o produto atualizado.
+     */
+    @CacheEvict(value = {"products_active_entities", "clientCatalog"}, allEntries = true)
     public ProductResponseDTO deleteImage(Long productId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ProductNotFoundException("Produto não encontrado com ID: " + productId));

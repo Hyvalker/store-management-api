@@ -5,6 +5,8 @@ import com.hyvalker.storemanagementapi.model.SubCategory;
 import com.hyvalker.storemanagementapi.model.Type;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -49,17 +51,30 @@ public class ProductResponseDTO {
     private LocalDateTime createdAt;
 
     public ProductResponseDTO(Product product) {
+        boolean maskCost = isCurrentUserOperatorOnly();
         this.id = product.getId();
         this.name = product.getName();
         this.type = product.getType();
         this.subCategory = product.getSubCategory();
         this.imageSlug = product.getImageSlug();
         this.quantity = product.getQuantity();
-        this.costPrice = product.getCostPrice();
+        this.costPrice = maskCost ? null : product.getCostPrice();
         this.salePrice = product.getSalePrice();
-        this.profitMargin = product.getProfitMargin();
+        this.profitMargin = maskCost ? null : product.getProfitMargin();
         this.barcode = product.getBarcode();
         this.active = product.getActive();
         this.createdAt = product.getCreatedAt();
+    }
+
+    private static boolean isCurrentUserOperatorOnly() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            return false;
+        }
+        if (!auth.isAuthenticated() || auth.getAuthorities() == null || auth.getAuthorities().isEmpty()) {
+            return true;
+        }
+        return auth.getAuthorities().stream().noneMatch(a ->
+                "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

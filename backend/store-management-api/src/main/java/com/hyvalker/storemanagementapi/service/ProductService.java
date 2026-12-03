@@ -14,6 +14,8 @@ import com.hyvalker.storemanagementapi.model.SubCategory;
 import com.hyvalker.storemanagementapi.repository.ProductRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -23,7 +25,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 
-
+/**
+ * Serviço de regras de negócio para o catálogo de produtos e seres vivos,
+ * movimentações de inventário (entradas de compras, baixas por perda/descarte),
+ * inteligência taxonômica automática e precificação financeira auditada.
+ */
 @Service
 @Transactional(readOnly = true)
 public class ProductService {
@@ -42,6 +48,12 @@ public class ProductService {
         this.taxonomyClassifierService = taxonomyClassifierService;
     }
 
+    /**
+     * Retorna todos os produtos ativos de uma subcategoria taxonômica específica.
+     *
+     * @param subCategory Subcategoria taxonômica desejada.
+     * @return Lista de produtos ativos da subcategoria.
+     */
     public List<ProductResponseDTO> findBySubCategory(SubCategory subCategory) {
         if (subCategory == null) {
             return findAll();
@@ -52,13 +64,29 @@ public class ProductService {
                 .toList();
     }
 
+    /**
+     * Retorna todos os produtos ativos cadastrados no catálogo da loja.
+     *
+     * @return Lista completa de produtos ativos.
+     */
+    @Cacheable(value = "products_active_entities")
+    public List<Product> getActiveProductEntities() {
+        return productRepository.findByActiveTrue();
+    }
+
     public List<ProductResponseDTO> findAll() {
-        return productRepository.findByActiveTrue()
+        return getActiveProductEntities()
                 .stream()
                 .map(ProductResponseDTO::new)
                 .toList();
     }
 
+    /**
+     * Busca produtos ativos através de pesquisa textual no nome comercial ou científico.
+     *
+     * @param name Termo de pesquisa.
+     * @return Lista de produtos encontrados.
+     */
     public List<ProductResponseDTO> searchByName(String name) {
         return productRepository
                 .findByNameContainingIgnoreCaseAndActiveTrue(name)
@@ -67,6 +95,12 @@ public class ProductService {
                 .toList();
     }
 
+    /**
+     * Busca um produto ativo através do código de barras ou código interno.
+     *
+     * @param barcode Código de barras cadastrado.
+     * @return Optional contendo o produto encontrado ou vazio.
+     */
     public Optional<ProductResponseDTO> findByBarcode(String barcode) {
         if (barcode == null || barcode.trim().isEmpty()) {
             return Optional.empty();
@@ -220,6 +254,13 @@ public class ProductService {
         product.setProfitMargin(profitMarginCalculated);
     }
 
+    /**
+     * Cadastra um novo produto no inventário, inferindo taxonomia e registrando a entrada inicial.
+     *
+     * @param request Dados cadastrais do novo produto.
+     * @return DTO com as informações do produto criado.
+     */
+    @CacheEvict(value = {"products_active_entities", "clientCatalog"}, allEntries = true)
     @Transactional
     public ProductResponseDTO create(CreateProductRequest request) {
         String productName = prepareProductName(request.getName());
@@ -239,7 +280,7 @@ public class ProductService {
         }
         product.setSubCategory(subCategory);
 
-        String imageSlug = request.getImageSlug();
+        String imageSlug = sanitizeImageSlug(request.getImageSlug());
         if (imageSlug == null || imageSlug.isBlank()) {
             imageSlug = taxonomyClassifierService.resolveImageSlug(productName, subCategory);
         }
@@ -260,11 +301,25 @@ public class ProductService {
         return new ProductResponseDTO(savedProduct);
     }
 
+    /**
+     * Registra uma nova entrada de estoque com privilégios de administrador por padrão.
+     *
+     * @param request Dados da reposição de mercadoria.
+     * @return DTO do produto atualizado.
+     */
     @Transactional
     public ProductResponseDTO createStockEntry(CreateStockEntryRequest request) {
         return createStockEntry(request, true);
     }
 
+    /**
+     * Registra uma nova entrada ou reposição de mercadoria com validação de permissões de reajuste de preço.
+     *
+     * @param request Dados da reposição de mercadoria.
+     * @param isAdmin Indica se o operador logado possui perfil administrador.
+     * @return DTO do produto com estoque e valores atualizados.
+     */
+    @CacheEvict(value = {"products_active_entities", "clientCatalog"}, allEntries = true)
     @Transactional
     public ProductResponseDTO createStockEntry(CreateStockEntryRequest request, boolean isAdmin) {
         if (request.getQuantity() == null || request.getQuantity() < 0) {
@@ -329,7 +384,8 @@ public class ProductService {
             }
         }
 
-        product.setQuantity(product.getQuantity() + request.getQuantity());
+        int currentQty = product.getQuantity() != null ? product.getQuantity() : 0;
+        product.setQuantity(currentQty + request.getQuantity());
 
         Product savedProduct = productRepository.save(product);
 
@@ -344,11 +400,25 @@ public class ProductService {
         return new ProductResponseDTO(savedProduct);
     }
 
+    /**
+     * Busca um produto pelo ID.
+     *
+     * @param id Identificador único do produto.
+     * @return Optional contendo o produto encontrado ou vazio.
+     */
     public Optional<ProductResponseDTO> findById(Long id) {
         return productRepository.findById(id)
                 .map(ProductResponseDTO::new);
     }
 
+    /**
+     * Atualiza as informações cadastrais de um produto existente (nome, tipo, subcategoria, código de barras, slug de imagem).
+     *
+     * @param id      Identificador do produto.
+     * @param request Dados cadastrais atualizados.
+     * @return Optional com o produto atualizado ou vazio caso não exista.
+     */
+    @CacheEvict(value = {"products_active_entities", "clientCatalog"}, allEntries = true)
     @Transactional
     public Optional<ProductResponseDTO> update(Long id, UpdateProductRequest request) {
         return productRepository.findById(id)
@@ -362,7 +432,14 @@ public class ProductService {
                     product.setName(productName);
                     product.setNormalizedName(normalizeProductName(productName));
                     product.setType(request.getType());
-                    product.setBarcode(prepareBarcode(request.getBarcode(), id));
+                    String barcodeInput = request.getBarcode();
+                    if (barcodeInput == null || barcodeInput.trim().isEmpty()) {
+                        if (product.getBarcode() == null || product.getBarcode().isBlank()) {
+                            product.setBarcode(generateInternalBarcode());
+                        }
+                    } else {
+                        product.setBarcode(prepareBarcode(barcodeInput, id));
+                    }
 
                     SubCategory subCategory = request.getSubCategory();
                     if (subCategory != null) {
@@ -371,8 +448,9 @@ public class ProductService {
                         product.setSubCategory(taxonomyClassifierService.classifySubCategory(productName, request.getType()));
                     }
 
-                    if (request.getImageSlug() != null && !request.getImageSlug().isBlank()) {
-                        product.setImageSlug(request.getImageSlug().trim());
+                    String sanitizedSlug = sanitizeImageSlug(request.getImageSlug());
+                    if (sanitizedSlug != null && !sanitizedSlug.isBlank()) {
+                        product.setImageSlug(sanitizedSlug);
                     } else if (product.getImageSlug() == null || product.getImageSlug().isBlank()) {
                         product.setImageSlug(taxonomyClassifierService.resolveImageSlug(productName, product.getSubCategory()));
                     }
@@ -386,16 +464,32 @@ public class ProductService {
                 });
     }
 
+    /**
+     * Desativa logicamente um produto do catálogo, liberando o nome para eventuais novos cadastros.
+     *
+     * @param id Identificador do produto a desativar.
+     */
+    @CacheEvict(value = {"products_active_entities", "clientCatalog"}, allEntries = true)
     @Transactional
     public void deactivateProduct(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ProductNotFoundException("Produto não encontrado."));
 
         product.setActive(false);
+        if (product.getName() != null && product.getId() != null) {
+            product.setNormalizedName(normalizeProductName(product.getName()) + " [inativo#" + product.getId() + "]");
+        }
 
         productRepository.save(product);
     }
 
+    /**
+     * Reativa um produto desativado, verificando conflitos de duplicidade de nome ativo.
+     *
+     * @param id Identificador do produto a reativar.
+     * @return DTO do produto reativado.
+     */
+    @CacheEvict(value = {"products_active_entities", "clientCatalog"}, allEntries = true)
     @Transactional
     public ProductResponseDTO reactivateProduct(Long id) {
         Product product = productRepository.findById(id)
@@ -405,18 +499,37 @@ public class ProductService {
             throw new InvalidProductException("O produto já está ativo.");
         }
 
-        if (productRepository.existsByNormalizedNameAndActiveTrue(product.getNormalizedName())) {
+        String restoredNormalizedName = product.getName() != null
+                ? normalizeProductName(product.getName())
+                : product.getNormalizedName();
+
+        if (productRepository.existsByNormalizedNameAndActiveTrue(restoredNormalizedName)) {
             throw new InvalidProductException(
                     "Já existe outro produto ativo com o nome: " + product.getName() + ". Altere o nome do produto antes de reativá-lo."
             );
         }
 
+        product.setNormalizedName(restoredNormalizedName);
         product.setActive(true);
         Product savedProduct = productRepository.save(product);
         return new ProductResponseDTO(savedProduct);
     }
 
-    //Normaliza o nome do produto
+    private String sanitizeImageSlug(String imageSlug) {
+        if (imageSlug == null || imageSlug.isBlank()) {
+            return null;
+        }
+        String trimmed = imageSlug.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://")
+                || lower.startsWith("javascript:") || lower.startsWith("data:")
+                || trimmed.contains("..")) {
+            throw new InvalidProductException("Slug de imagem inválido. Use apenas referências internas do catálogo.");
+        }
+        return trimmed;
+    }
+
+    // Normaliza o nome do produto para buscas e validação de duplicidade
     private String normalizeProductName(String name) {
         return name
                 .replaceAll("\\s+", " ")
@@ -453,9 +566,33 @@ public class ProductService {
         return trimmedName;
     }
 
+    public String generateInternalBarcode() {
+        String prefix = "20"; // Prefixo GS1 reservado internacionalmente para uso restrito/interno em loja
+        for (int i = 0; i < 100; i++) {
+            long random10 = java.util.concurrent.ThreadLocalRandom.current().nextLong(1_000_000_000L, 10_000_000_000L);
+            String first12 = prefix + random10;
+            int checkDigit = calculateEan13CheckDigit(first12);
+            String candidate = first12 + checkDigit;
+            if (!productRepository.existsByBarcodeAndActiveTrue(candidate)) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("Não foi possível gerar um código de barras exclusivo.");
+    }
+
+    public static int calculateEan13CheckDigit(String first12Digits) {
+        int sum = 0;
+        for (int i = 0; i < 12; i++) {
+            int digit = Character.getNumericValue(first12Digits.charAt(i));
+            sum += (i % 2 == 0) ? digit : digit * 3;
+        }
+        int mod = sum % 10;
+        return (mod == 0) ? 0 : 10 - mod;
+    }
+
     private String prepareBarcode(String barcode, Long excludeProductId) {
         if (barcode == null || barcode.trim().isEmpty()) {
-            return null;
+            return generateInternalBarcode();
         }
         String trimmed = barcode.trim();
         boolean exists = excludeProductId == null
@@ -472,6 +609,14 @@ public class ProductService {
         return trimmed;
     }
 
+    /**
+     * Registra uma perda física no estoque (morte de peixe/coral, produto vencido ou avaria),
+     * debitando a quantidade e gerando registro de auditoria contábil.
+     *
+     * @param request Dados da perda de estoque.
+     * @return DTO do produto com estoque atualizado.
+     */
+    @CacheEvict(value = {"products_active_entities", "clientCatalog"}, allEntries = true)
     @Transactional
     public ProductResponseDTO createStockLoss(CreateStockLossRequest request) {
 
@@ -487,14 +632,15 @@ public class ProductService {
             );
         }
 
-        if (product.getQuantity() < request.getQuantity()) {
+        int currentQuantity = product.getQuantity() != null ? product.getQuantity() : 0;
+        if (currentQuantity < request.getQuantity()) {
             throw new InvalidProductException(
                     "A quantidade de perda não pode ser maior que o estoque disponível."
             );
         }
 
         product.setQuantity(
-                product.getQuantity() - request.getQuantity()
+                currentQuantity - request.getQuantity()
         );
 
         Product savedProduct = productRepository.save(product);
@@ -517,6 +663,11 @@ public class ProductService {
         return new ProductResponseDTO(savedProduct);
     }
 
+    /**
+     * Recupera o histórico consolidado de todas as baixas de estoque registradas no sistema.
+     *
+     * @return Lista de registros de perdas com custos unitários e totais.
+     */
     public List<StockLossResponseDTO> getStockLosses() {
         return stockMovementService.getLosses();
     }

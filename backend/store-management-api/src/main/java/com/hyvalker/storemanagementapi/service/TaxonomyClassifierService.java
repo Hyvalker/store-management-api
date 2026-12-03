@@ -27,11 +27,23 @@ public class TaxonomyClassifierService {
             "bbt", "passiflora", "condylactis", "carpet", "haddoni", "carpet anemone"
     );
 
-    private static final List<String> INVERTEBRATE_KEYWORDS = Arrays.asList(
-            "camarao", "bailarino", "stenopus", "pistola", "pepino", "estrela", "ofiuro",
-            "ourico", "paguro", "ermitao", "caracol", "snail", "turbo snail", "neritina",
-            "ampularia", "clibanarius", "calcinus", "lysmata", "alpheus", "mithrax",
-            "caranguejo", "tridacna", "polvo", "cleaner shrimp", "camarao-bailarino"
+    private static final List<String> MARINE_INVERTEBRATE_KEYWORDS = Arrays.asList(
+            "bailarino", "wurdemanni", "stenopus", "pistola", "alpheus", "pepino", "estrela", "ofiuro",
+            "ourico", "paguro", "ermitao", "clibanarius", "calcinus", "turbo snail", "astrea",
+            "nassarius", "strombus", "lysmata", "amboinensis", "debelius", "mithrax",
+            "tridacna", "polvo", "cleaner shrimp", "camarao-bailarino", "peppermint",
+            "blood shrimp", "sexy shrimp", "thor"
+    );
+
+    private static final List<String> FRESHWATER_INVERTEBRATE_KEYWORDS = Arrays.asList(
+            "neocaridina", "caridina", "red cherry", "cherry shrimp", "camarao fantasma",
+            "macrobrachium", "ampularia", "pomacea", "neritina", "planorbis", "ramshorn",
+            "melanoides", "trombeta", "physa", "assassin snail", "clea helena",
+            "lagosta filtradora", "atya", "atyopsis", "vampire shrimp", "blue velvet", "yellow neon"
+    );
+
+    private static final List<String> GENERIC_INVERTEBRATE_KEYWORDS = Arrays.asList(
+            "camarao", "caracol", "snail", "caranguejo"
     );
 
     private static final List<String> MARINE_FISH_KEYWORDS = Arrays.asList(
@@ -106,9 +118,18 @@ public class TaxonomyClassifierService {
                 return SubCategory.CORAL;
             }
 
-            // 2. Invertebrados / Equipe de Limpeza
-            if (matchesAny(norm, INVERTEBRATE_KEYWORDS)) {
-                return SubCategory.INVERTEBRATE;
+            // 2. Invertebrados de Água Doce vs Marinhos
+            if (matchesAny(norm, FRESHWATER_INVERTEBRATE_KEYWORDS)) {
+                return SubCategory.FRESHWATER_INVERTEBRATE;
+            }
+            if (matchesAny(norm, MARINE_INVERTEBRATE_KEYWORDS)) {
+                return SubCategory.MARINE_INVERTEBRATE;
+            }
+            if (matchesAny(norm, GENERIC_INVERTEBRATE_KEYWORDS)) {
+                if (norm.contains("doce") || norm.contains("plantad")) {
+                    return SubCategory.FRESHWATER_INVERTEBRATE;
+                }
+                return SubCategory.MARINE_INVERTEBRATE;
             }
 
             // 3. Peixes Marinhos
@@ -203,6 +224,9 @@ public class TaxonomyClassifierService {
         }
 
         // 4. Invertebrados
+        if (norm.contains("neocaridina") || norm.contains("red cherry")) {
+            return "neocaridina-red-cherry.jpg";
+        }
         if (norm.contains("bailarino") || norm.contains("camarao")) {
             return "camarao-bailarino.jpg";
         }
@@ -232,7 +256,8 @@ public class TaxonomyClassifierService {
         return switch (subCategory) {
             case CORAL -> "coral-hammer.jpg";
             case MARINE_FISH -> "peixe-palhaco-ocellaris.jpg";
-            case INVERTEBRATE -> "camarao-bailarino.jpg";
+            case MARINE_INVERTEBRATE, INVERTEBRATE -> "camarao-bailarino.jpg";
+            case FRESHWATER_INVERTEBRATE -> "neocaridina-red-cherry.jpg";
             case FRESHWATER_FISH -> "tetra-neon.jpg";
             case PLANT -> "planta-amazonense.jpg";
             default -> null;

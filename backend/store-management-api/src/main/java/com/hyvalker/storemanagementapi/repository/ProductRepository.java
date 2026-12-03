@@ -14,8 +14,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     List<Product> findBySubCategoryAndActiveTrue(SubCategory subCategory);
 
-    Optional<Product> findByBarcode(String barcode);
-
     Optional<Product> findFirstByBarcodeAndActiveTrue(String barcode);
 
     boolean existsByBarcodeAndActiveTrue(String barcode);
@@ -24,11 +22,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     List<Product> findByNameContainingIgnoreCaseAndActiveTrue(String name);
 
-    boolean existsByNormalizedName(String normalizedName);
-
     boolean existsByNormalizedNameAndActiveTrue(String normalizedName);
 
-    boolean existsByNormalizedNameAndIdNot(String normalizedName, Long id);
+    Optional<Product> findFirstByNormalizedNameAndActiveTrue(String normalizedName);
 
     boolean existsByNormalizedNameAndIdNotAndActiveTrue(String normalizedName, Long id);
 

@@ -1,6 +1,7 @@
 package com.hyvalker.storemanagementapi.repository;
 
 import com.hyvalker.storemanagementapi.model.StockMovement;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -10,6 +11,7 @@ import java.util.List;
 
 public interface StockMovementRepository extends JpaRepository<StockMovement, Long> {
 
+    @EntityGraph(attributePaths = {"product"})
     List<StockMovement> findByTypeOrderByCreatedAtDesc(com.hyvalker.storemanagementapi.model.StockMovementType type);
 
     @Query("""

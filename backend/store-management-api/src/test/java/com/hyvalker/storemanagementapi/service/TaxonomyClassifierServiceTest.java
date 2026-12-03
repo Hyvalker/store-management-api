@@ -63,14 +63,17 @@ class TaxonomyClassifierServiceTest {
     }
 
     @Test
-    @DisplayName("Deve classificar Invertebrados e Equipe de Limpeza corretamente")
+    @DisplayName("Deve classificar Invertebrados Marinhos e de Água Doce separadamente")
     void shouldClassifyInvertebratesCorrectly() {
-        assertThat(classifierService.classifySubCategory("Camarão Bailarino (Lysmata wurdemanni)", Type.LIVING)).isEqualTo(SubCategory.INVERTEBRATE);
-        assertThat(classifierService.classifySubCategory("Stenopus hispidus", Type.LIVING)).isEqualTo(SubCategory.INVERTEBRATE);
-        assertThat(classifierService.classifySubCategory("Paguro Patas Azuis (Clibanarius tricolor)", Type.LIVING)).isEqualTo(SubCategory.INVERTEBRATE);
-        assertThat(classifierService.classifySubCategory("Turbo Snail", Type.LIVING)).isEqualTo(SubCategory.INVERTEBRATE);
-        assertThat(classifierService.classifySubCategory("Neritina Zebra", Type.LIVING)).isEqualTo(SubCategory.INVERTEBRATE);
-        assertThat(classifierService.classifySubCategory("Estrela do Mar Vermelha", Type.LIVING)).isEqualTo(SubCategory.INVERTEBRATE);
+        assertThat(classifierService.classifySubCategory("Camarão Bailarino (Lysmata wurdemanni)", Type.LIVING)).isEqualTo(SubCategory.MARINE_INVERTEBRATE);
+        assertThat(classifierService.classifySubCategory("Stenopus hispidus", Type.LIVING)).isEqualTo(SubCategory.MARINE_INVERTEBRATE);
+        assertThat(classifierService.classifySubCategory("Paguro Patas Azuis (Clibanarius tricolor)", Type.LIVING)).isEqualTo(SubCategory.MARINE_INVERTEBRATE);
+        assertThat(classifierService.classifySubCategory("Turbo Snail", Type.LIVING)).isEqualTo(SubCategory.MARINE_INVERTEBRATE);
+        assertThat(classifierService.classifySubCategory("Estrela do Mar Vermelha", Type.LIVING)).isEqualTo(SubCategory.MARINE_INVERTEBRATE);
+
+        assertThat(classifierService.classifySubCategory("Neritina Zebra", Type.LIVING)).isEqualTo(SubCategory.FRESHWATER_INVERTEBRATE);
+        assertThat(classifierService.classifySubCategory("Neocaridina Red Cherry", Type.LIVING)).isEqualTo(SubCategory.FRESHWATER_INVERTEBRATE);
+        assertThat(classifierService.classifySubCategory("Ampulária Dourada", Type.LIVING)).isEqualTo(SubCategory.FRESHWATER_INVERTEBRATE);
     }
 
     @Test

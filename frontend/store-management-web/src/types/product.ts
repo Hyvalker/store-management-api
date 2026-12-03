@@ -6,7 +6,6 @@ export type SubCategory =
     | 'FRESHWATER_FISH'
     | 'MARINE_INVERTEBRATE'
     | 'FRESHWATER_INVERTEBRATE'
-    | 'INVERTEBRATE'
     | 'PLANT'
     | 'OTHER_LIVING'
     | 'EQUIPMENT'

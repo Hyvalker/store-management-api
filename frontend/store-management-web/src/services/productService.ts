@@ -50,6 +50,11 @@ export async function getProductByBarcode(barcode: string): Promise<Product> {
     return response.data
 }
 
+export async function generateInternalBarcode(): Promise<string> {
+    const response = await api.get<{barcode: string}>('/products/generate-barcode')
+    return response.data.barcode
+}
+
 export async function updateProduct(id: number, data: UpdateProductRequest): Promise<Product> {
     const response = await api.put<Product>(`/products/${id}`, data)
     return response.data

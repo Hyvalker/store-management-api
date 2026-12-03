@@ -621,8 +621,6 @@ export function getSubCategoryLabel(subCategory?: SubCategory | string): string 
             return 'Invertebrados Marinhos'
         case 'FRESHWATER_INVERTEBRATE':
             return 'Invertebrados de Água Doce'
-        case 'INVERTEBRATE':
-            return 'Invertebrados & Equipe de Limpeza'
         case 'FRESHWATER_FISH':
             return 'Peixes de Água Doce'
         case 'PLANT':

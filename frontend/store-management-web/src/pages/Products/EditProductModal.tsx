@@ -12,7 +12,7 @@ import {
     Lock
 } from 'lucide-react'
 import type {Product, ProductType, SubCategory, UpdateProductRequest} from '../../types/product'
-import {updateProduct, uploadProductImage, deleteProductImage} from '../../services/productService'
+import {updateProduct, uploadProductImage, deleteProductImage, generateInternalBarcode} from '../../services/productService'
 import {searchMasterSpecies, type MasterSpecies} from '../../data/speciesMasterCatalog'
 import {getAnimalImage, getSubCategoryLabel} from '../../utils/animalImages'
 import {useToast} from '../../contexts/ToastContext'
@@ -26,18 +26,17 @@ interface EditProductModalProps {
     onSaved: (updated: Product) => void
 }
 
-const SUBCATEGORIES: {value: SubCategory; label: string}[] = [
-    {value: 'CORAL', label: 'Corais & Anêmonas'},
-    {value: 'MARINE_FISH', label: 'Peixes Marinhos'},
-    {value: 'FRESHWATER_FISH', label: 'Peixes de Água Doce'},
-    {value: 'MARINE_INVERTEBRATE', label: 'Invertebrados Marinhos'},
-    {value: 'FRESHWATER_INVERTEBRATE', label: 'Invertebrados de Água Doce'},
-    {value: 'INVERTEBRATE', label: 'Invertebrados Gerais'},
-    {value: 'PLANT', label: 'Plantas Aquáticas'},
-    {value: 'OTHER_LIVING', label: 'Outros Seres Vivos'},
-    {value: 'EQUIPMENT', label: 'Equipamentos'},
-    {value: 'SUPPLY', label: 'Suprimentos & Alimentos'},
-    {value: 'OTHER_PRODUCT', label: 'Outros Produtos'},
+const SUBCATEGORIES: {value: SubCategory; label: string; type: ProductType}[] = [
+    {value: 'CORAL', label: 'Corais & Anêmonas', type: 'LIVING'},
+    {value: 'MARINE_FISH', label: 'Peixes Marinhos', type: 'LIVING'},
+    {value: 'FRESHWATER_FISH', label: 'Peixes de Água Doce', type: 'LIVING'},
+    {value: 'MARINE_INVERTEBRATE', label: 'Invertebrados Marinhos', type: 'LIVING'},
+    {value: 'FRESHWATER_INVERTEBRATE', label: 'Invertebrados de Água Doce', type: 'LIVING'},
+    {value: 'PLANT', label: 'Plantas Aquáticas', type: 'LIVING'},
+    {value: 'OTHER_LIVING', label: 'Outros Seres Vivos', type: 'LIVING'},
+    {value: 'EQUIPMENT', label: 'Equipamentos', type: 'PRODUCT'},
+    {value: 'SUPPLY', label: 'Suprimentos & Alimentos', type: 'PRODUCT'},
+    {value: 'OTHER_PRODUCT', label: 'Outros Produtos', type: 'PRODUCT'},
 ]
 
 export default function EditProductModal({
@@ -60,6 +59,20 @@ export default function EditProductModal({
 
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [generatingBarcode, setGeneratingBarcode] = useState(false)
+
+    async function handleGenerateBarcode() {
+        setGeneratingBarcode(true)
+        try {
+            const code = await generateInternalBarcode()
+            setBarcode(code)
+            toast.info(`Código interno gerado: ${code}`, 'Código de Barras')
+        } catch {
+            toast.error('Não foi possível gerar código automático.', 'Erro')
+        } finally {
+            setGeneratingBarcode(false)
+        }
+    }
 
     // Master Catalog Suggestions
     const [speciesSuggestions, setSpeciesSuggestions] = useState<MasterSpecies[]>([])
@@ -288,7 +301,11 @@ export default function EditProductModal({
                             </label>
                             <select
                                 value={type}
-                                onChange={(e) => setType(e.target.value as ProductType)}
+                                onChange={(e) => {
+                                    const newType = e.target.value as ProductType
+                                    setType(newType)
+                                    setSubCategory('')
+                                }}
                                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-hidden focus:border-sky-500"
                             >
                                 <option value="LIVING">Ser-vivo (Animais, Corais, Plantas)</option>
@@ -306,7 +323,7 @@ export default function EditProductModal({
                                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-hidden focus:border-sky-500"
                             >
                                 <option value="">Automática / Não definida</option>
-                                {SUBCATEGORIES.map((sc) => (
+                                {SUBCATEGORIES.filter((sc) => sc.type === type).map((sc) => (
                                     <option key={sc.value} value={sc.value}>
                                         {sc.label}
                                     </option>
@@ -317,16 +334,31 @@ export default function EditProductModal({
 
                     {/* Código de Barras */}
                     <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Código de Barras (Opcional)
-                        </label>
+                        <div className="flex items-center justify-between mb-1">
+                            <label className="block text-xs font-semibold text-slate-700">
+                                Código de Barras (EAN-13)
+                            </label>
+                            <button
+                                type="button"
+                                onClick={handleGenerateBarcode}
+                                disabled={generatingBarcode}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 hover:text-sky-700 disabled:opacity-50 cursor-pointer"
+                                title="Gerar código interno EAN-13 no padrão GS1 (prefixo 20) com dígito verificador"
+                            >
+                                <Sparkles className="h-3 w-3" />
+                                <span>{generatingBarcode ? 'Gerando...' : 'Gerar Código Interno'}</span>
+                            </button>
+                        </div>
                         <input
                             type="text"
                             value={barcode}
                             onChange={(e) => setBarcode(e.target.value)}
-                            placeholder="Ex: 7891234567890"
+                            placeholder="Deixe em branco ou digite o código de barras"
                             className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:bg-white focus:outline-hidden focus:border-sky-500"
                         />
+                        <p className="mt-1 text-[10px] text-slate-500">
+                            Padrão GS1 restrito à loja (prefixo 20). Seguro contra colisões com códigos comerciais.
+                        </p>
                     </div>
 
                     {/* Preços e Margem (Somente Leitura - Auditoria via StockMovement) */}

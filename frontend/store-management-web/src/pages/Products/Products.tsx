@@ -1,5 +1,5 @@
 import {useEffect, useState, useCallback, useMemo} from 'react'
-import {useSearchParams} from 'react-router-dom'
+import {Link, useSearchParams} from 'react-router-dom'
 import {
     PackagePlus,
     PlusCircle,
@@ -14,16 +14,20 @@ import {
     Pencil,
     AlertTriangle,
     Eye,
-    EyeOff
+    EyeOff,
+    Barcode,
+    Truck
 } from 'lucide-react'
 import {getProducts} from '../../services/productService'
 import type {Product} from '../../types/product'
 import {matchesSearch} from '../../utils/searchUtils'
+import {getSubCategoryLabel} from '../../utils/animalImages'
 import {useAuth} from '../../contexts/AuthContext'
 import ReplenishmentForm from './ReplenishmentForm'
 import ProductForm from './ProductForm'
 import EditProductModal from './EditProductModal'
 import StockLossModal from './StockLossModal'
+import BarcodePrintModal from './BarcodePrintModal'
 
 function Products() {
     const {isAdmin} = useAuth()
@@ -39,6 +43,8 @@ function Products() {
     const [editingProduct, setEditingProduct] = useState<Product | null>(null)
     const [isLossModalOpen, setIsLossModalOpen] = useState(false)
     const [lossInitialProduct, setLossInitialProduct] = useState<Product | null>(null)
+    const [isBarcodeModalOpen, setIsBarcodeModalOpen] = useState(false)
+    const [barcodeInitialProduct, setBarcodeInitialProduct] = useState<Product | null>(null)
 
     // Paginação Profissional
     const [currentPage, setCurrentPage] = useState(1)
@@ -120,7 +126,7 @@ function Products() {
                         >
                             <PackagePlus className="h-4 w-4" />
                             <span>Reposição de Estoque</span>
-                            <span className="text-[10px] bg-sky-100 text-sky-800 px-1.5 py-0.2 rounded-full font-semibold">
+                            <span className="text-[10px] bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded-full font-semibold">
                                 Frequente
                             </span>
                         </button>
@@ -137,22 +143,48 @@ function Products() {
                             >
                                 <PlusCircle className="h-4 w-4" />
                                 <span>Novo Item no Catálogo</span>
-                                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded-full font-semibold">
+                                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full font-semibold">
                                     Admin
                                 </span>
+                            </button>
+                        )}
+
+                        {isAdmin && (
+                            <Link
+                                to="/shipments"
+                                className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-600 hover:text-indigo-700 hover:bg-indigo-50"
+                                title="Abrir tela de entrada de remessas em lote com rateio e Custo Médio Ponderado"
+                            >
+                                <Truck className="h-4 w-4 text-indigo-600" />
+                                <span>Remessas em Lote</span>
+                            </Link>
+                        )}
+
+                        {isAdmin && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setLossInitialProduct(null)
+                                    setIsLossModalOpen(true)
+                                }}
+                                className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-600 hover:text-rose-700 hover:bg-rose-50"
+                            >
+                                <AlertTriangle className="h-4 w-4 text-rose-500" />
+                                <span>Registrar Baixa / Perda</span>
                             </button>
                         )}
 
                         <button
                             type="button"
                             onClick={() => {
-                                setLossInitialProduct(null)
-                                setIsLossModalOpen(true)
+                                setBarcodeInitialProduct(null)
+                                setIsBarcodeModalOpen(true)
                             }}
-                            className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-600 hover:text-rose-700 hover:bg-rose-50"
+                            className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-600 hover:text-sky-700 hover:bg-sky-50"
+                            title="Gerar e imprimir folha de códigos de barra para balcão ou etiquetas"
                         >
-                            <AlertTriangle className="h-4 w-4 text-rose-500" />
-                            <span>Registrar Baixa / Perda</span>
+                            <Barcode className="h-4 w-4 text-sky-600" />
+                            <span>Folha de Balcão & Etiquetas</span>
                         </button>
                     </div>
                 </div>
@@ -300,11 +332,11 @@ function Products() {
                             <thead className="bg-slate-50 uppercase tracking-wider text-slate-500 border-y border-slate-200/80">
                                 <tr>
                                     <th className="py-3 px-4 font-semibold">Produto / Ser-vivo</th>
-                                    <th className="py-3 px-4 font-semibold">Tipo</th>
+                                    <th className="py-3 px-4 font-semibold">Tipo / Subcategoria</th>
                                     <th className="py-3 px-4 font-semibold">Código</th>
                                     <th className="py-3 px-4 font-semibold text-center">Estoque Atual</th>
-                                    <th className="py-3 px-4 font-semibold text-right">Preço Custo</th>
-                                    <th className="py-3 px-4 font-semibold text-right">Margem %</th>
+                                    {isAdmin && <th className="py-3 px-4 font-semibold text-right">Preço Custo</th>}
+                                    {isAdmin && <th className="py-3 px-4 font-semibold text-right">Margem %</th>}
                                     <th className="py-3 px-4 font-semibold text-right">Preço Venda</th>
                                     <th className="py-3 px-4 font-semibold text-center">Ações</th>
                                 </tr>
@@ -312,7 +344,7 @@ function Products() {
                             <tbody className="divide-y divide-slate-100">
                                 {filtered.length === 0 ? (
                                     <tr>
-                                        <td colSpan={8} className="py-8 text-center text-slate-400">
+                                        <td colSpan={isAdmin ? 8 : 6} className="py-8 text-center text-slate-400">
                                             Nenhum produto encontrado.
                                         </td>
                                     </tr>
@@ -323,15 +355,22 @@ function Products() {
                                                 {p.name}
                                             </td>
                                             <td className="py-3 px-4">
-                                                <span
-                                                    className={`px-2 py-0.5 rounded-md font-medium text-[11px] ${
-                                                        p.type === 'LIVING'
-                                                            ? 'bg-blue-50 text-blue-700'
-                                                            : 'bg-slate-100 text-slate-700'
-                                                    }`}
-                                                >
-                                                    {p.type === 'LIVING' ? 'Ser-vivo' : 'Produto'}
-                                                </span>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <span
+                                                        className={`px-2 py-0.5 rounded-md font-medium text-[11px] ${
+                                                            p.type === 'LIVING'
+                                                                ? 'bg-blue-50 text-blue-700'
+                                                                : 'bg-slate-100 text-slate-700'
+                                                        }`}
+                                                    >
+                                                        {p.type === 'LIVING' ? 'Ser-vivo' : 'Produto'}
+                                                    </span>
+                                                    {p.subCategory && (
+                                                        <span className="text-[10px] text-slate-500 font-medium">
+                                                            • {getSubCategoryLabel(p.subCategory)}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className="py-3 px-4 font-mono text-slate-400">
                                                 {p.barcode || '—'}
@@ -349,12 +388,16 @@ function Products() {
                                                     {p.quantity} un.
                                                 </span>
                                             </td>
-                                            <td className="py-3 px-4 text-right text-slate-500 font-mono">
-                                                R$ {Number(p.costPrice || 0).toFixed(2)}
-                                            </td>
-                                            <td className="py-3 px-4 text-right font-medium text-slate-600">
-                                                {p.profitMargin != null ? `${Number(p.profitMargin).toFixed(1)}%` : '—'}
-                                            </td>
+                                            {isAdmin && (
+                                                <td className="py-3 px-4 text-right text-slate-500 font-mono">
+                                                    R$ {Number(p.costPrice || 0).toFixed(2)}
+                                                </td>
+                                            )}
+                                            {isAdmin && (
+                                                <td className="py-3 px-4 text-right font-medium text-slate-600">
+                                                    {p.profitMargin != null ? `${Number(p.profitMargin).toFixed(1)}%` : '—'}
+                                                </td>
+                                            )}
                                             <td className="py-3 px-4 text-right font-bold text-slate-900 font-mono">
                                                 R$ {Number(p.salePrice || 0).toFixed(2)}
                                             </td>
@@ -362,14 +405,28 @@ function Products() {
                                                 <div className="inline-flex items-center gap-1.5">
                                                     <button
                                                         type="button"
-                                                        onClick={() => setEditingProduct(p)}
-                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-slate-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-sky-200"
-                                                        title="Editar este produto / ser-vivo"
+                                                        onClick={() => {
+                                                            setBarcodeInitialProduct(p)
+                                                            setIsBarcodeModalOpen(true)
+                                                        }}
+                                                        className="inline-flex items-center gap-1 px-2 py-1 text-slate-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-sky-200"
+                                                        title="Imprimir código de barras deste item"
                                                     >
-                                                        <Pencil className="h-3.5 w-3.5 text-sky-600" />
-                                                        <span className="font-semibold text-[11px]">Editar</span>
+                                                        <Barcode className="h-3.5 w-3.5 text-sky-600" />
+                                                        <span className="font-semibold text-[11px]">Etiqueta</span>
                                                     </button>
-                                                    {p.quantity > 0 && (
+                                                    {isAdmin && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setEditingProduct(p)}
+                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-slate-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-sky-200"
+                                                            title="Editar este produto / ser-vivo"
+                                                        >
+                                                            <Pencil className="h-3.5 w-3.5 text-sky-600" />
+                                                            <span className="font-semibold text-[11px]">Editar</span>
+                                                        </button>
+                                                    )}
+                                                    {isAdmin && p.quantity > 0 && (
                                                         <button
                                                             type="button"
                                                             onClick={() => {
@@ -520,6 +577,23 @@ function Products() {
                 }}
                 onSaved={(updated) => {
                     setProducts((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
+                }}
+            />
+
+            {/* Modal de Impressão de Códigos de Barra & Folha de Balcão */}
+            <BarcodePrintModal
+                isOpen={isBarcodeModalOpen}
+                products={products}
+                initialProduct={barcodeInitialProduct}
+                onClose={() => {
+                    setIsBarcodeModalOpen(false)
+                    setBarcodeInitialProduct(null)
+                }}
+                onProductsUpdated={(updatedList) => {
+                    setProducts((prev) => {
+                        const updatedMap = new Map(updatedList.map((u) => [u.id, u]))
+                        return prev.map((item) => updatedMap.get(item.id) || item)
+                    })
                 }}
             />
         </div>

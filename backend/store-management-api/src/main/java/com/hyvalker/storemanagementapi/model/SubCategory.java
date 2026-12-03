@@ -1,5 +1,12 @@
 package com.hyvalker.storemanagementapi.model;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/**
+ * Subcategorias taxonômicas e mercadológicas do catálogo da loja.
+ * Usadas para filtragem, relatórios e classificação automática de espécies.
+ */
+@Schema(description = "Subcategorias taxonômicas e mercadológicas de produtos e seres vivos.")
 public enum SubCategory {
     CORAL("Corais & Anêmonas"),
     MARINE_FISH("Peixes Marinhos"),

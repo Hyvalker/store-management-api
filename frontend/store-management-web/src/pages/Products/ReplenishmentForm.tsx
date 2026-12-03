@@ -15,6 +15,7 @@ import {createStockEntry, getProducts, getProductByBarcode} from '../../services
 import type {Product, CreateStockEntryRequest} from '../../types/product'
 import {matchesSearch} from '../../utils/searchUtils'
 import {useToast} from '../../contexts/ToastContext'
+import {useAuth} from '../../contexts/AuthContext'
 
 interface ReplenishmentFormProps {
     onSuccess?: () => void
@@ -23,6 +24,7 @@ interface ReplenishmentFormProps {
 
 function ReplenishmentForm({onSuccess, initialProduct}: ReplenishmentFormProps) {
     const {toast} = useToast()
+    const {isAdmin} = useAuth()
     const [products, setProducts] = useState<Product[]>([])
     const [searchTerm, setSearchTerm] = useState('')
     const [isDropdownOpen, setIsDropdownOpen] = useState(false)
@@ -101,16 +103,20 @@ function ReplenishmentForm({onSuccess, initialProduct}: ReplenishmentFormProps) 
     function handleCostPriceChange(value: string) {
         setCostPrice(value)
         const cost = Number(value)
-        if (!cost || cost <= 0) return
+        if (value === '' || isNaN(cost) || cost <= 0) return
 
-        if (lastEditedPriceField === 'salePrice' && salePrice) {
+        if (lastEditedPriceField === 'salePrice' && salePrice !== '') {
             const sale = Number(salePrice)
-            const margin = ((sale - cost) / cost) * 100
-            setProfitMargin(margin.toFixed(2))
-        } else if (lastEditedPriceField === 'profitMargin' && profitMargin) {
+            if (!isNaN(sale) && sale >= 0) {
+                const margin = ((sale - cost) / cost) * 100
+                setProfitMargin(margin.toFixed(2))
+            }
+        } else if (lastEditedPriceField === 'profitMargin' && profitMargin !== '') {
             const margin = Number(profitMargin)
-            const sale = cost * (1 + margin / 100)
-            setSalePrice(sale.toFixed(2))
+            if (!isNaN(margin) && margin >= 0) {
+                const sale = cost * (1 + margin / 100)
+                setSalePrice(sale.toFixed(2))
+            }
         }
     }
 
@@ -120,7 +126,7 @@ function ReplenishmentForm({onSuccess, initialProduct}: ReplenishmentFormProps) 
 
         const cost = Number(costPrice)
         const sale = Number(value)
-        if (!cost || cost <= 0 || !sale || sale < 0) return
+        if (costPrice === '' || isNaN(cost) || cost <= 0 || value === '' || isNaN(sale) || sale < 0) return
 
         const margin = ((sale - cost) / cost) * 100
         setProfitMargin(margin.toFixed(2))
@@ -132,7 +138,7 @@ function ReplenishmentForm({onSuccess, initialProduct}: ReplenishmentFormProps) 
 
         const cost = Number(costPrice)
         const margin = Number(value)
-        if (!cost || cost <= 0 || !margin || margin < 0) return
+        if (costPrice === '' || isNaN(cost) || cost <= 0 || value === '' || isNaN(margin) || margin < 0) return
 
         const sale = cost * (1 + margin / 100)
         setSalePrice(sale.toFixed(2))
@@ -148,7 +154,7 @@ function ReplenishmentForm({onSuccess, initialProduct}: ReplenishmentFormProps) 
             setError('Informe uma quantidade válida maior que zero.')
             return
         }
-        if (!costPrice || Number(costPrice) < 0) {
+        if (costPrice === '' || Number(costPrice) < 0) {
             setError('Informe o preço de custo da remessa.')
             return
         }
@@ -164,16 +170,18 @@ function ReplenishmentForm({onSuccess, initialProduct}: ReplenishmentFormProps) 
                 costPrice: Number(costPrice),
             }
 
-            // Backend strictly requires EITHER salePrice OR profitMargin, NEVER both!
-            const cost = Number(costPrice)
-            if (cost === 0) {
-                payload.salePrice = Number(salePrice || 0)
-            } else if (lastEditedPriceField === 'salePrice' && salePrice && Number(salePrice) >= 0) {
-                payload.salePrice = Number(salePrice)
-            } else if (profitMargin && Number(profitMargin) >= 0) {
-                payload.profitMargin = Number(profitMargin)
-            } else if (salePrice && Number(salePrice) >= 0) {
-                payload.salePrice = Number(salePrice)
+            // Somente Administrador (Lojista) pode reajustar preço de venda ou margem
+            if (isAdmin) {
+                const cost = Number(costPrice)
+                if (cost === 0) {
+                    payload.salePrice = Number(salePrice || 0)
+                } else if (lastEditedPriceField === 'salePrice' && salePrice !== '' && Number(salePrice) >= 0) {
+                    payload.salePrice = Number(salePrice)
+                } else if (profitMargin !== '' && Number(profitMargin) >= 0) {
+                    payload.profitMargin = Number(profitMargin)
+                } else if (salePrice !== '' && Number(salePrice) >= 0) {
+                    payload.salePrice = Number(salePrice)
+                }
             }
 
             const updated = await createStockEntry(payload)
