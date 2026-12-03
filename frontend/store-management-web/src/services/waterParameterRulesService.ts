@@ -289,9 +289,11 @@ export const DEFAULT_WATER_PARAMETER_SETTINGS: WaterParameterSettings = {
             shortLabel: 'Fosfato',
             unit: 'ppm',
             enabled: true,
-            isUpperOnly: true,
+            isUpperOnly: false,
             idealMin: 0.1,
             idealMax: 1.0,
+            warningLow: 0.05,
+            criticalLow: 0.0,
             warningHigh: 2.0,
             criticalHigh: 4.0,
             step: 0.1,
@@ -554,7 +556,7 @@ export function evaluateParameter(
             }
         }
 
-        if (value > warnHigh) {
+        if (value > warnHigh || value > rule.idealMax) {
             return {
                 status: 'WARNING_HIGH',
                 rule,
@@ -580,7 +582,7 @@ export function evaluateParameter(
             label: rule.label,
             shortLabel: rule.shortLabel,
             unit: rule.unit,
-            tag: 'Ideal (Zerado)',
+            tag: value === 0 ? 'Ideal (Zerado)' : 'Ideal (Seguro)',
             message: `${rule.shortLabel} dentro da faixa de segurança ideal.`,
             badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
             borderClass: 'border-emerald-300',

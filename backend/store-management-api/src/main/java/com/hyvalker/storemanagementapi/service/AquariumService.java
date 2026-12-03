@@ -11,9 +11,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * Serviço de regras de negócio para gestão de aquários de clientes,
+ * histórico de medições físico-químicas da água e caderno de bordo de manutenções.
+ */
 @Service
 public class AquariumService {
 
@@ -32,18 +39,46 @@ public class AquariumService {
         this.userRepository = userRepository;
     }
 
+    /**
+     * Busca todos os aquários de um determinado cliente, calculando em lote a contagem de testes e anotações.
+     *
+     * @param userId Identificador único do cliente.
+     * @return Lista de DTOs com dados cadastrais e totalizadores de cada aquário.
+     */
     @Transactional(readOnly = true)
     public List<AquariumResponseDTO> findByUserId(Long userId) {
-        return aquariumRepository.findByUserIdOrderByCreatedAtDesc(userId)
-                .stream()
+        List<Aquarium> aquariums = aquariumRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        if (aquariums.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Long> aquariumIds = aquariums.stream().map(Aquarium::getId).toList();
+        Map<Long, Long> testCounts = new HashMap<>();
+        for (Object[] row : testRepository.countByAquariumIds(aquariumIds)) {
+            testCounts.put((Long) row[0], (Long) row[1]);
+        }
+
+        Map<Long, Long> noteCounts = new HashMap<>();
+        for (Object[] row : noteRepository.countByAquariumIds(aquariumIds)) {
+            noteCounts.put((Long) row[0], (Long) row[1]);
+        }
+
+        return aquariums.stream()
                 .map(a -> new AquariumResponseDTO(
                         a,
-                        testRepository.countByAquariumId(a.getId()),
-                        noteRepository.countByAquariumId(a.getId())
+                        testCounts.getOrDefault(a.getId(), 0L),
+                        noteCounts.getOrDefault(a.getId(), 0L)
                 ))
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Busca os dados cadastrais de um aquário específico pelo ID.
+     *
+     * @param id Identificador único do aquário.
+     * @return DTO contendo detalhes do aquário e seus respectivos contadores.
+     * @throws AquariumNotFoundException Se o aquário não existir.
+     */
     @Transactional(readOnly = true)
     public AquariumResponseDTO findById(Long id) {
         Aquarium aquarium = aquariumRepository.findById(id)
@@ -53,6 +88,14 @@ public class AquariumService {
         return new AquariumResponseDTO(aquarium, testCount, noteCount);
     }
 
+    /**
+     * Cadastra um novo aquário vinculado a um cliente ativo.
+     *
+     * @param request Dados de cadastro do aquário.
+     * @return DTO do aquário criado.
+     * @throws UserNotFoundException    Se o cliente não for encontrado.
+     * @throws IllegalArgumentException Se o cliente estiver com cadastro inativo.
+     */
     @Transactional
     public AquariumResponseDTO create(CreateAquariumRequest request) {
         User user = userRepository.findById(request.getUserId())
@@ -74,6 +117,14 @@ public class AquariumService {
         return new AquariumResponseDTO(saved, 0, 0);
     }
 
+    /**
+     * Atualiza as informações de um aquário existente.
+     *
+     * @param id      Identificador único do aquário a ser atualizado.
+     * @param request Novos dados cadastrais.
+     * @return DTO com os dados do aquário atualizado.
+     * @throws AquariumNotFoundException Se o aquário não existir.
+     */
     @Transactional
     public AquariumResponseDTO update(Long id, CreateAquariumRequest request) {
         Aquarium aquarium = aquariumRepository.findById(id)
@@ -92,6 +143,12 @@ public class AquariumService {
         return new AquariumResponseDTO(saved, testCount, noteCount);
     }
 
+    /**
+     * Exclui um aquário e todas as medições químicas e anotações vinculadas em cascata.
+     *
+     * @param id Identificador único do aquário a remover.
+     * @throws AquariumNotFoundException Se o aquário não existir.
+     */
     @Transactional
     public void delete(Long id) {
         if (!aquariumRepository.existsById(id)) {
@@ -104,6 +161,12 @@ public class AquariumService {
 
     // --- Water Parameter Tests ---
 
+    /**
+     * Lista todas as análises físico-químicas da água de um determinado aquário em ordem cronológica decrescente.
+     *
+     * @param aquariumId Identificador do aquário.
+     * @return Lista de medições químicas registradas.
+     */
     @Transactional(readOnly = true)
     public List<WaterParameterTestResponseDTO> findTestsByAquariumId(Long aquariumId) {
         return testRepository.findByAquariumIdOrderByTestDateDesc(aquariumId)
@@ -112,6 +175,14 @@ public class AquariumService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Registra uma nova medição de parâmetros de água para o aquário.
+     *
+     * @param request Dados e valores químicos aferidos na amostra de água.
+     * @return DTO da medição registrada.
+     * @throws AquariumNotFoundException Se o aquário não existir.
+     * @throws IllegalArgumentException  Se o cliente proprietário estiver inativo.
+     */
     @Transactional
     public WaterParameterTestResponseDTO createTest(CreateWaterParameterTestRequest request) {
         if (request.getAquariumId() == null) {
@@ -147,6 +218,14 @@ public class AquariumService {
         return new WaterParameterTestResponseDTO(saved);
     }
 
+    /**
+     * Atualiza os valores e parecer técnico de uma análise química previamente salva.
+     *
+     * @param testId  Identificador da análise química.
+     * @param request Novos valores dos parâmetros químicos.
+     * @return DTO com a medição atualizada.
+     * @throws WaterParameterTestNotFoundException Se a medição não existir.
+     */
     @Transactional
     public WaterParameterTestResponseDTO updateTest(Long testId, CreateWaterParameterTestRequest request) {
         WaterParameterTest test = testRepository.findById(testId)
@@ -174,6 +253,12 @@ public class AquariumService {
         return new WaterParameterTestResponseDTO(saved);
     }
 
+    /**
+     * Remove uma análise físico-química de água pelo ID.
+     *
+     * @param testId Identificador da medição a ser excluída.
+     * @throws WaterParameterTestNotFoundException Se a medição não existir.
+     */
     @Transactional
     public void deleteTest(Long testId) {
         if (!testRepository.existsById(testId)) {
@@ -184,6 +269,12 @@ public class AquariumService {
 
     // --- General Aquarium Journal & Notes ---
 
+    /**
+     * Retorna a lista de anotações no caderno de bordo de um aquário.
+     *
+     * @param aquariumId Identificador do aquário.
+     * @return Lista de anotações em ordem cronológica decrescente.
+     */
     @Transactional(readOnly = true)
     public List<AquariumNoteResponseDTO> findNotesByAquariumId(Long aquariumId) {
         return noteRepository.findByAquariumIdOrderByNoteDateDesc(aquariumId)
@@ -192,6 +283,14 @@ public class AquariumService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Cria uma nova anotação técnica no caderno de bordo do aquário.
+     *
+     * @param request Dados da nova anotação.
+     * @return DTO da anotação criada.
+     * @throws AquariumNotFoundException Se o aquário não existir.
+     * @throws IllegalArgumentException  Se o cliente proprietário estiver inativo.
+     */
     @Transactional
     public AquariumNoteResponseDTO createNote(CreateAquariumNoteRequest request) {
         if (request.getAquariumId() == null) {
@@ -209,17 +308,21 @@ public class AquariumService {
         note.setNoteDate(request.getNoteDate() != null ? request.getNoteDate() : LocalDateTime.now());
         note.setTitle(request.getTitle());
         note.setContent(request.getContent());
-        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        String currentOperator = (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName()))
-                ? auth.getName()
-                : (request.getAuthorName() != null ? request.getAuthorName() : "Admin");
-        note.setAuthorName(currentOperator);
+        note.setAuthorName(resolveAuthenticatedAuthorName(request.getAuthorName()));
         note.setCreatedAt(LocalDateTime.now());
 
         AquariumNote saved = noteRepository.save(note);
         return new AquariumNoteResponseDTO(saved);
     }
 
+    /**
+     * Atualiza o título, texto ou data de uma anotação existente no caderno de bordo.
+     *
+     * @param noteId  Identificador da anotação.
+     * @param request Novos dados da anotação.
+     * @return DTO com a anotação atualizada.
+     * @throws AquariumNoteNotFoundException Se a anotação não existir.
+     */
     @Transactional
     public AquariumNoteResponseDTO updateNote(Long noteId, CreateAquariumNoteRequest request) {
         AquariumNote note = noteRepository.findById(noteId)
@@ -230,14 +333,38 @@ public class AquariumService {
         }
         note.setTitle(request.getTitle());
         note.setContent(request.getContent());
-        if (request.getAuthorName() != null) {
-            note.setAuthorName(request.getAuthorName());
+        if (note.getAuthorName() == null || note.getAuthorName().isBlank()) {
+            note.setAuthorName(resolveAuthenticatedAuthorName(request.getAuthorName()));
         }
 
         AquariumNote saved = noteRepository.save(note);
         return new AquariumNoteResponseDTO(saved);
     }
 
+    /**
+     * Resolve o nome do autor da anotação com base no operador autenticado ou fallback informado.
+     *
+     * @param fallback Nome alternativo caso o operador não esteja autenticado.
+     * @return Nome final atribuído à autoria.
+     */
+    private String resolveAuthenticatedAuthorName(String fallback) {
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName())) {
+            if (auth.getPrincipal() instanceof Operator op && op.getName() != null && !op.getName().isBlank()) {
+                return op.getName();
+            }
+            return auth.getName();
+        }
+        return (fallback != null && !fallback.isBlank()) ? fallback.trim() : "Admin";
+    }
+
+    /**
+     * Remove permanentemente uma anotação do caderno de bordo.
+     *
+     * @param noteId Identificador da anotação a ser excluída.
+     * @throws AquariumNoteNotFoundException Se a anotação não existir.
+     */
     @Transactional
     public void deleteNote(Long noteId) {
         if (!noteRepository.existsById(noteId)) {

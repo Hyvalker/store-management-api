@@ -16,6 +16,7 @@ import {
 } from '../../services/ballingService'
 import type {WaterParameterTest} from '../../types/aquarium'
 import {useToast} from '../../contexts/ToastContext'
+import {BallingPrescriptionTable} from './BallingPrescriptionTable'
 
 interface BallingCalculatorModalProps {
     isOpen: boolean
@@ -55,6 +56,21 @@ export function BallingCalculatorModal({
     const [targetMg, setTargetMg] = useState<number>(DEFAULT_REEF_TARGETS.magnesium)
     const [copied, setCopied] = useState<boolean>(false)
     const [saving, setSaving] = useState<boolean>(false)
+    const [customIntro, setCustomIntro] = useState<string>(() => {
+        return localStorage.getItem('bamba_balling_intro_tpl') || '🌊 *Calculadora de Balling Bamba Aqua: {MARCA}*'
+    })
+    const [showIntroEdit, setShowIntroEdit] = useState<boolean>(false)
+
+    function handleUpdateIntro(val: string) {
+        setCustomIntro(val)
+        localStorage.setItem('bamba_balling_intro_tpl', val)
+    }
+
+    useEffect(() => {
+        if (isOpen && aquariumVolumeLiters > 0) {
+            setVolume(aquariumVolumeLiters)
+        }
+    }, [isOpen, aquariumVolumeLiters])
 
     // Calculation result with currently loaded brands
     const calculation = useMemo(() => {
@@ -91,7 +107,8 @@ export function BallingCalculatorModal({
             customerName,
             aquariumName,
             formattedTestDate,
-            calculation
+            calculation,
+            customIntro
         )
         try {
             await navigator.clipboard.writeText(text)
@@ -109,7 +126,8 @@ export function BallingCalculatorModal({
             customerName,
             aquariumName,
             formattedTestDate,
-            calculation
+            calculation,
+            customIntro
         )
         setSaving(true)
         try {
@@ -283,11 +301,94 @@ export function BallingCalculatorModal({
                         </div>
                     </div>
 
+                    {/* Header Customizer for Marcelo */}
+                    <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                                <span>Título / Cabeçalho do Laudo WhatsApp:</span>
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setShowIntroEdit(!showIntroEdit)}
+                                className="text-[11px] font-semibold text-sky-600 hover:text-sky-700 cursor-pointer"
+                            >
+                                {showIntroEdit ? 'Ocultar Edição' : 'Personalizar Texto'}
+                            </button>
+                        </div>
+                        {showIntroEdit ? (
+                            <div className="space-y-1">
+                                <input
+                                    type="text"
+                                    value={customIntro}
+                                    onChange={(e) => handleUpdateIntro(e.target.value)}
+                                    placeholder="Ex: Calculadora de Balling Bamba Aqua: {MARCA}"
+                                    className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:border-sky-500 focus:outline-hidden"
+                                />
+                                <span className="text-[10px] text-slate-400 block">
+                                    Dica: Use <code>{'{MARCA}'}</code>, <code>{'{CLIENTE}'}</code> ou <code>{'{AQUARIO}'}</code> para substituição automática.
+                                </span>
+                            </div>
+                        ) : (
+                            <p className="text-xs font-mono font-medium text-slate-600 bg-white/70 p-2 rounded-lg border border-slate-200 truncate">
+                                {customIntro.replace('{MARCA}', selectedBrand.name).replace('{CLIENTE}', customerName)}
+                            </p>
+                        )}
+                    </div>
+
+                    {/* Clean Dosage Table Component */}
+                    <BallingPrescriptionTable
+                        calculation={calculation}
+                        customTitle="Tabela Rápida de Aplicação"
+                    />
+
                     {/* Results / Treatment Plan */}
                     <div className="space-y-3">
                         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                            Prescrição de Dosagem Recomendada
+                            Detalhes & Orientações de Cada Componente
                         </h4>
+
+                        {/* Monocomponent Result */}
+                        {calculation?.monoPlan && (
+                            <div className="p-4 bg-sky-50/70 border border-sky-200 rounded-xl space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <span className="h-2 w-2 rounded-full bg-sky-500" />
+                                        <span className="text-xs font-bold text-sky-950">
+                                            {calculation.monoPlan.componentName}
+                                        </span>
+                                    </div>
+                                    <span className="text-[11px] text-sky-700 font-semibold bg-sky-100 px-2 py-0.5 rounded">
+                                        {calculation.monoPlan.deltaKh > 0
+                                            ? `Subir ${calculation.monoPlan.deltaKh} dKH`
+                                            : `Subir ${calculation.monoPlan.deltaCa} ppm Ca`}
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 py-1 text-xs">
+                                    <div className="bg-white/80 p-2 rounded-lg border border-sky-100">
+                                        <span className="text-[10px] text-slate-500 block">Dose Diária:</span>
+                                        <strong className="text-sky-900 font-mono text-sm">
+                                            {calculation.monoPlan.dailyDoseMl} mL/dia
+                                        </strong>
+                                    </div>
+                                    <div className="bg-white/80 p-2 rounded-lg border border-sky-100">
+                                        <span className="text-[10px] text-slate-500 block">Duração Segura:</span>
+                                        <strong className="text-sky-900 font-mono text-sm">
+                                            {calculation.monoPlan.daysRecommended}{' '}
+                                            {calculation.monoPlan.daysRecommended === 1 ? 'dia' : 'dias'}
+                                        </strong>
+                                    </div>
+                                    <div className="bg-white/80 p-2 rounded-lg border border-sky-100">
+                                        <span className="text-[10px] text-slate-500 block">Dose Total de Correção:</span>
+                                        <strong className="text-sky-900 font-mono text-sm">
+                                            {calculation.monoPlan.totalDoseMl} mL
+                                        </strong>
+                                    </div>
+                                </div>
+                                <p className="text-[11px] text-slate-600">
+                                    {calculation.monoPlan.instructions}
+                                </p>
+                            </div>
+                        )}
 
                         {/* KH Result */}
                         {calculation?.khPlan && (
@@ -413,7 +514,7 @@ export function BallingCalculatorModal({
                         )}
 
                         {/* If All Parameters Are In Balance */}
-                        {!calculation?.khPlan && !calculation?.calciumPlan && !calculation?.magnesiumPlan && (
+                        {!calculation?.monoPlan && !calculation?.khPlan && !calculation?.calciumPlan && !calculation?.magnesiumPlan && (
                             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-1">
                                 <p className="text-xs font-bold text-emerald-900">
                                     Água Perfeitamente Balanceada!

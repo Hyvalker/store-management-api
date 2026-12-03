@@ -243,6 +243,9 @@ export function saveBallingBrandConfig(brand: BallingBrand): BallingBrand[] {
 }
 
 export function deleteCustomBallingBrand(brandId: string): BallingBrand[] {
+    if (DEFAULT_BALLING_BRANDS.some((b) => b.id === brandId)) {
+        return getStoredBallingBrands()
+    }
     const list = getStoredBallingBrands().filter((b) => b.id !== brandId)
     try {
         const json = JSON.stringify(list)
@@ -264,7 +267,9 @@ export function resetAllBallingBrands(): BallingBrand[] {
     try {
         localStorage.removeItem(BALLING_CUSTOM_STORAGE_KEY)
         api.put(`/settings/${API_BALLING_KEY}`, { value: JSON.stringify(DEFAULT_BALLING_BRANDS) }).catch(() => {})
-    } catch {}
+    } catch {
+        // Ignora falhas de armazenamento local
+    }
     return DEFAULT_BALLING_BRANDS
 }
 
@@ -360,9 +365,9 @@ export function calculateBallingDosage(
     const curCa = measured.calcium !== undefined && measured.calcium !== null ? Number(measured.calcium) : undefined
     const curMg = measured.magnesium !== undefined && measured.magnesium !== null ? Number(measured.magnesium) : undefined
 
-    const deltaKh = curKh !== undefined ? Math.max(0, targetKh - curKh) : 0
-    const deltaCa = curCa !== undefined ? Math.max(0, targetCa - curCa) : 0
-    const deltaMg = curMg !== undefined ? Math.max(0, targetMg - curMg) : 0
+    const deltaKh = curKh !== undefined ? Number(Math.max(0, targetKh - curKh).toFixed(2)) : 0
+    const deltaCa = curCa !== undefined ? Number(Math.max(0, targetCa - curCa).toFixed(1)) : 0
+    const deltaMg = curMg !== undefined ? Number(Math.max(0, targetMg - curMg).toFixed(1)) : 0
 
     const maintenanceSuggestedDailyMl = Number(
         ((effectiveVolume / 100) * brand.maintenanceSuggestedMlPer100L).toFixed(1)
@@ -378,26 +383,35 @@ export function calculateBallingDosage(
 
     if (brand.isMonocomponent && brand.components.mono) {
         const mono = brand.components.mono
-        // Para monocomponente, calculamos a dose baseada no KH (parâmetro limitante e mais sensível)
-        const totalDoseMl = Number(((deltaKh * effectiveVolume) / mono.formulaFactorKh).toFixed(1))
-        const daysRecommended = deltaKh > 0 ? Math.ceil(deltaKh / CORAL_SAFETY_LIMITS.MAX_KH_INCREASE_PER_DAY) : 1
-        const dailyDoseMl = Number((totalDoseMl / daysRecommended).toFixed(1))
+        // Para monocomponente, calculamos a dose baseada no KH (parâmetro limitante) ou Ca se KH não precisar de ajuste
+        if (deltaKh > 0 || deltaCa > 0) {
+            const rawDoseByKh = deltaKh > 0 ? (deltaKh * effectiveVolume) / Math.max(0.1, mono.formulaFactorKh) : 0
+            const rawDoseByCa = deltaKh === 0 && deltaCa > 0 ? (deltaCa * effectiveVolume) / Math.max(0.1, mono.formulaFactorCa) : 0
+            const rawTotalDose = rawDoseByKh > 0 ? rawDoseByKh : rawDoseByCa
+            const totalDoseMl = Number(rawTotalDose.toFixed(1))
+            const daysByKh = deltaKh > 0 ? Math.ceil(deltaKh / CORAL_SAFETY_LIMITS.MAX_KH_INCREASE_PER_DAY) : 1
+            const daysByCa = deltaCa > 0 ? Math.ceil(deltaCa / CORAL_SAFETY_LIMITS.MAX_CA_INCREASE_PER_DAY) : 1
+            const daysRecommended = Math.max(1, deltaKh > 0 ? daysByKh : daysByCa)
+            const dailyDoseMl = Number((rawTotalDose / daysRecommended).toFixed(1))
 
-        result.monoPlan = {
-            componentName: mono.name,
-            deltaKh,
-            deltaCa,
-            totalDoseMl,
-            daysRecommended,
-            dailyDoseMl,
-            instructions: mono.instructions
+            if (totalDoseMl > 0) {
+                result.monoPlan = {
+                    componentName: mono.name,
+                    deltaKh,
+                    deltaCa,
+                    totalDoseMl,
+                    daysRecommended,
+                    dailyDoseMl,
+                    instructions: mono.instructions
+                }
+            }
         }
         return result
     }
 
     // KH Component
     if (brand.components.kh && curKh !== undefined && deltaKh > 0) {
-        const totalDose = (deltaKh * effectiveVolume) / brand.components.kh.formulaFactor
+        const totalDose = (deltaKh * effectiveVolume) / Math.max(0.1, brand.components.kh.formulaFactor)
         const days = Math.max(1, Math.ceil(deltaKh / CORAL_SAFETY_LIMITS.MAX_KH_INCREASE_PER_DAY))
         result.khPlan = {
             componentName: brand.components.kh.name,
@@ -411,7 +425,7 @@ export function calculateBallingDosage(
 
     // Calcium Component
     if (brand.components.calcium && curCa !== undefined && deltaCa > 0) {
-        const totalDose = (deltaCa * effectiveVolume) / brand.components.calcium.formulaFactor
+        const totalDose = (deltaCa * effectiveVolume) / Math.max(0.1, brand.components.calcium.formulaFactor)
         const days = Math.max(1, Math.ceil(deltaCa / CORAL_SAFETY_LIMITS.MAX_CA_INCREASE_PER_DAY))
         result.calciumPlan = {
             componentName: brand.components.calcium.name,
@@ -425,7 +439,7 @@ export function calculateBallingDosage(
 
     // Magnesium Component
     if (brand.components.magnesium && curMg !== undefined && deltaMg > 0) {
-        const totalDose = (deltaMg * effectiveVolume) / brand.components.magnesium.formulaFactor
+        const totalDose = (deltaMg * effectiveVolume) / Math.max(0.1, brand.components.magnesium.formulaFactor)
         const days = Math.max(1, Math.ceil(deltaMg / CORAL_SAFETY_LIMITS.MAX_MG_INCREASE_PER_DAY))
         result.magnesiumPlan = {
             componentName: brand.components.magnesium.name,
@@ -444,84 +458,81 @@ export function formatBallingWhatsAppPrescription(
     customerName: string,
     aquariumName: string,
     testDate: string,
-    calc: BallingCalculationResult
+    calc: BallingCalculationResult,
+    customIntro?: string
 ): string {
     const lines: string[] = []
 
-    lines.push('🌊 *RECEITUÁRIO BAMBA AQUÁRIOS - MÉTODO BALLING* 🌊')
+    if (customIntro && customIntro.trim()) {
+        const renderedIntro = customIntro
+            .replace('{MARCA}', calc.brand.name)
+            .replace('{CLIENTE}', customerName)
+            .replace('{AQUARIO}', aquariumName)
+            .replace('{VOLUME}', String(calc.aquariumVolumeLiters))
+        lines.push(renderedIntro.trim())
+    } else {
+        lines.push('🌊 *RECEITUÁRIO BALLING - BAMBA AQUA* 🌊')
+        lines.push(`🧪 *Sistema Utilizado:* ${calc.brand.name}`)
+    }
+
     lines.push(`👤 *Cliente:* ${customerName}`)
     lines.push(`🐠 *Aquário:* ${aquariumName} (${calc.aquariumVolumeLiters} Litros)`)
     if (testDate) lines.push(`📅 *Data da Análise:* ${testDate}`)
-    lines.push(`🧪 *Sistema Utilizado:* ${calc.brand.name}`)
     lines.push('')
-    lines.push('📊 *PARÂMETROS MEDIDOS vs META RECOMENDADA:*')
 
+    // 📋 TABELA RÁPIDA E DIRETA DE APLICAÇÃO (Destaque Limpo)
+    lines.push('📋 *TABELA DE APLICAÇÃO DIRETA:*')
+    lines.push('───────────────────────────────')
+
+    let hasAnyTreatment = false
+
+    if (calc.monoPlan) {
+        hasAnyTreatment = true
+        lines.push(`• *${calc.monoPlan.componentName}:* ${calc.monoPlan.dailyDoseMl} mL/dia ➔ durante ${calc.monoPlan.daysRecommended} dia(s) (Total: ${calc.monoPlan.totalDoseMl} mL)`)
+    }
+    if (calc.calciumPlan) {
+        hasAnyTreatment = true
+        lines.push(`• *Cálcio (Ca):* ${calc.calciumPlan.dailyDoseMl} mL/dia ➔ durante ${calc.calciumPlan.daysRecommended} dia(s) (Total: ${calc.calciumPlan.totalDoseMl} mL)`)
+    }
+    if (calc.khPlan) {
+        hasAnyTreatment = true
+        lines.push(`• *Reserva / KH:* ${calc.khPlan.dailyDoseMl} mL/dia ➔ durante ${calc.khPlan.daysRecommended} dia(s) (Total: ${calc.khPlan.totalDoseMl} mL)`)
+    }
+    if (calc.magnesiumPlan) {
+        hasAnyTreatment = true
+        lines.push(`• *Magnésio (Mg):* ${calc.magnesiumPlan.dailyDoseMl} mL/dia ➔ durante ${calc.magnesiumPlan.daysRecommended} dia(s) (Total: ${calc.magnesiumPlan.totalDoseMl} mL)`)
+    }
+
+    if (!hasAnyTreatment) {
+        lines.push('🎉 *Parâmetros Equilibrados! Nenhuma dosagem corretiva necessária.*')
+    }
+
+    lines.push(`🔄 *Manutenção Contínua Estimada:* ~${calc.maintenanceSuggestedDailyMl} mL/dia de cada componente.`)
+    lines.push('───────────────────────────────')
+    lines.push('')
+
+    // Detalhes dos Parâmetros e Instruções
+    lines.push('📊 *PARÂMETROS MEDIDOS vs META:*')
     if (calc.measured.kh !== undefined) {
         const diffKh = (calc.targets.kh - calc.measured.kh).toFixed(1)
         const sign = Number(diffKh) > 0 ? `+${diffKh}` : diffKh
-        lines.push(`• *KH (Reserva Alcalina):* ${calc.measured.kh} dKH ➔ Meta: ${calc.targets.kh} dKH (${sign} dKH)`)
+        lines.push(`• KH: ${calc.measured.kh} dKH ➔ Meta: ${calc.targets.kh} dKH (${sign} dKH)`)
     }
     if (calc.measured.calcium !== undefined) {
         const diffCa = Math.round(calc.targets.calcium - calc.measured.calcium)
         const sign = diffCa > 0 ? `+${diffCa}` : `${diffCa}`
-        lines.push(`• *Cálcio (Ca):* ${calc.measured.calcium} ppm ➔ Meta: ${calc.targets.calcium} ppm (${sign} ppm)`)
+        lines.push(`• Cálcio: ${calc.measured.calcium} ppm ➔ Meta: ${calc.targets.calcium} ppm (${sign} ppm)`)
     }
     if (calc.measured.magnesium !== undefined) {
         const diffMg = Math.round(calc.targets.magnesium - calc.measured.magnesium)
         const sign = diffMg > 0 ? `+${diffMg}` : `${diffMg}`
-        lines.push(`• *Magnésio (Mg):* ${calc.measured.magnesium} ppm ➔ Meta: ${calc.targets.magnesium} ppm (${sign} ppm)`)
+        lines.push(`• Magnésio: ${calc.measured.magnesium} ppm ➔ Meta: ${calc.targets.magnesium} ppm (${sign} ppm)`)
     }
 
     lines.push('')
-    lines.push('💊 *PLANO DE CORREÇÃO GRADUAL (SEGURANÇA DOS CORAIS):*')
-    lines.push('⚠️ *Atenção:* Nunca adicione toda a dose de uma única vez para não gerar estresse térmico/osmótico ou choque no pH.')
-    lines.push('')
-
-    let planStep = 1
-
-    if (calc.monoPlan) {
-        lines.push(`${planStep}️⃣ *${calc.monoPlan.componentName}*`)
-        lines.push(`   • *Dose Total Corretiva:* ${calc.monoPlan.totalDoseMl} mL`)
-        lines.push(`   • *Como dosar:* ${calc.monoPlan.dailyDoseMl} mL/dia durante ${calc.monoPlan.daysRecommended} dia(s).`)
-        lines.push(`   • *Modo:* ${calc.monoPlan.instructions}`)
-        lines.push('')
-        planStep++
-    }
-
-    if (calc.khPlan) {
-        lines.push(`${planStep}️⃣ *${calc.khPlan.componentName} (KH)*`)
-        lines.push(`   • *Dose Total Corretiva:* ${calc.khPlan.totalDoseMl} mL`)
-        lines.push(`   • *Como dosar:* ${calc.khPlan.dailyDoseMl} mL/dia durante ${calc.khPlan.daysRecommended} dia(s).`)
-        lines.push(`   • *Modo:* ${calc.khPlan.instructions}`)
-        lines.push('')
-        planStep++
-    }
-
-    if (calc.calciumPlan) {
-        lines.push(`${planStep}️⃣ *${calc.calciumPlan.componentName} (Cálcio)*`)
-        lines.push(`   • *Dose Total Corretiva:* ${calc.calciumPlan.totalDoseMl} mL`)
-        lines.push(`   • *Como dosar:* ${calc.calciumPlan.dailyDoseMl} mL/dia durante ${calc.calciumPlan.daysRecommended} dia(s).`)
-        lines.push(`   • *Modo:* ${calc.calciumPlan.instructions}`)
-        lines.push('')
-        planStep++
-    }
-
-    if (calc.magnesiumPlan) {
-        lines.push(`${planStep}️⃣ *${calc.magnesiumPlan.componentName} (Magnésio)*`)
-        lines.push(`   • *Dose Total Corretiva:* ${calc.magnesiumPlan.totalDoseMl} mL`)
-        lines.push(`   • *Como dosar:* ${calc.magnesiumPlan.dailyDoseMl} mL/dia durante ${calc.magnesiumPlan.daysRecommended} dia(s).`)
-        lines.push(`   • *Modo:* ${calc.magnesiumPlan.instructions}`)
-        lines.push('')
-        planStep++
-    }
-
-    if (!calc.monoPlan && !calc.khPlan && !calc.calciumPlan && !calc.magnesiumPlan) {
-        lines.push('🎉 *Parabéns! Seus parâmetros estão dentro da faixa ideal. Não há necessidade de correções emergenciais.*')
-        lines.push('')
-    }
-
-    lines.push('🔄 *DOSE DIÁRIA DE MANUTENÇÃO ESTIMADA:*')
-    lines.push(`• *Manutenção contínua:* Aprox. ${calc.maintenanceSuggestedDailyMl} mL/dia de cada componente no consumo médio do recife.`)
+    lines.push('⚠️ *Orientações:*')
+    lines.push('• Dosar preferencialmente em local de boa circulação (sump).')
+    lines.push('• Intervalo de 30 a 60 min entre Cálcio e KH para evitar precipitação.')
     lines.push('')
     lines.push('🪸 *Bamba Aquários* - Cuidando do seu pedaço de oceano!')
 

@@ -34,6 +34,13 @@ import type {User, CreateUserRequest} from '../../types/user'
 import {matchesSearch} from '../../utils/searchUtils'
 import {useToast} from '../../contexts/ToastContext'
 import {useAuth} from '../../contexts/AuthContext'
+import {
+    maskBrazilianPhone,
+    normalizePhone,
+    validateBrazilianPhone,
+    formatBrazilianPhone,
+    handlePhoneKeyDown
+} from '../../utils/phoneUtils'
 
 function Customers() {
     const {toast} = useToast()
@@ -130,7 +137,7 @@ function Customers() {
         setEditingCustomer(customer)
         setName(customer.name)
         setEmail(customer.email)
-        setPhoneNumber(customer.phoneNumber || '')
+        setPhoneNumber(maskBrazilianPhone(customer.phoneNumber || ''))
         setAddress(customer.address || '')
         setFormError(null)
         setIsModalOpen(true)
@@ -180,13 +187,24 @@ function Customers() {
             return
         }
 
+        const cleanPhone = normalizePhone(phoneNumber)
+        if (cleanPhone) {
+            const validation = validateBrazilianPhone(cleanPhone)
+            if (!validation.valid) {
+                const err = validation.error || 'Número de telefone inválido.'
+                setFormError(err)
+                toast.error(err, 'Telefone Inválido')
+                return
+            }
+        }
+
         setFormLoading(true)
         setFormError(null)
 
         const payload: CreateUserRequest = {
             name: name.trim(),
             email: email.trim(),
-            phoneNumber: phoneNumber.trim() || null,
+            phoneNumber: cleanPhone || null,
             address: address.trim() || null,
         }
 
@@ -451,7 +469,7 @@ function Customers() {
                                                 {customer.phoneNumber && (
                                                     <div className="flex items-center gap-1.5 text-slate-500 font-mono text-[11px]">
                                                         <Phone className="h-3 w-3 text-slate-400 shrink-0" />
-                                                        <span>{customer.phoneNumber}</span>
+                                                        <span>{formatBrazilianPhone(customer.phoneNumber)}</span>
                                                     </div>
                                                 )}
                                             </td>
@@ -652,13 +670,25 @@ function Customers() {
                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                                     Telefone / WhatsApp (Opcional)
                                 </label>
-                                <input
-                                    type="text"
-                                    value={phoneNumber}
-                                    onChange={(e) => setPhoneNumber(e.target.value)}
-                                    placeholder="(21) 99999-9999"
-                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:border-sky-500 focus:ring-1 focus:ring-sky-100 transition-all"
-                                />
+                                <div className="relative">
+                                    <input
+                                        type="tel"
+                                        value={phoneNumber}
+                                        onKeyDown={handlePhoneKeyDown}
+                                        onChange={(e) => setPhoneNumber(maskBrazilianPhone(e.target.value))}
+                                        placeholder="(21) 99999-9999"
+                                        maxLength={15}
+                                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:border-sky-500 focus:ring-1 focus:ring-sky-100 transition-all"
+                                    />
+                                    {phoneNumber && (
+                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-mono pointer-events-none">
+                                            {normalizePhone(phoneNumber).length}/11
+                                        </span>
+                                    )}
+                                </div>
+                                <span className="text-[10px] text-slate-400 block mt-1">
+                                    Digite os números com DDD. Máscara aplicada automaticamente: (DD) 9XXXX-XXXX
+                                </span>
                             </div>
 
                             <div>

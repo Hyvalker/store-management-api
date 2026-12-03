@@ -65,42 +65,42 @@ export function ParameterBadge({
                 </span>
 
                 {iconType === 'check' && (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800">
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800">
                         <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
                         <span>Ideal</span>
                     </span>
                 )}
 
                 {iconType === 'arrow-down' && (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800">
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800">
                         <ArrowDown className="h-2.5 w-2.5 text-amber-600 stroke-[3]" />
                         <span>Baixo</span>
                     </span>
                 )}
 
                 {iconType === 'arrow-up' && (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-orange-100 text-orange-800">
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-orange-100 text-orange-800">
                         <ArrowUp className="h-2.5 w-2.5 text-orange-600 stroke-[3]" />
                         <span>Alto</span>
                     </span>
                 )}
 
                 {iconType === 'critical' && status === 'CRITICAL_LOW' && (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-rose-200 text-rose-900 animate-pulse">
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-200 text-rose-900 animate-pulse">
                         <AlertTriangle className="h-2.5 w-2.5 text-rose-700" />
                         <span>Crítico ↓</span>
                     </span>
                 )}
 
                 {iconType === 'critical' && status === 'CRITICAL_HIGH' && (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-red-200 text-red-900 animate-pulse">
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-red-200 text-red-900 animate-pulse">
                         <AlertOctagon className="h-2.5 w-2.5 text-red-700" />
                         <span>Crítico ↑</span>
                     </span>
                 )}
 
                 {status === 'DISABLED' && (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-medium bg-slate-100 text-slate-500">
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-slate-100 text-slate-500">
                         <Info className="h-2.5 w-2.5 text-slate-400" />
                         <span>Info</span>
                     </span>
